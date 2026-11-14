@@ -7,6 +7,8 @@ version (until 1.0, the API could change between minor versions).
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-11-14
+
 ### Fixed
 
 - **Every column of a sheet's grid has a style to write to** (#28): `column_style(j)` returned
@@ -895,7 +897,8 @@ typed cell values (text, number, percentage, currency, date, time, boolean), for
 repeated and merged cells handled, plus basic value writing (`cell.value = ...`,
 `ODSReader.save()`).
 
-[Unreleased]: https://github.com/antnardo/odsslicer/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/antnardo/odsslicer/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/antnardo/odsslicer/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/antnardo/odsslicer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/antnardo/odsslicer/compare/v0.16.1...v1.0.0
 [0.16.1]: https://github.com/antnardo/odsslicer/compare/v0.16.0...v0.16.1
