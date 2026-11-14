@@ -30,11 +30,13 @@ from odsslicer.gridxml import (
     _set_repeat,
     _split_repetitions,
 )
-from odsslicer.xmltree import clone, descendants, insert_after, insert_before, qn, remove
+from odsslicer.xmltree import clone, descendants, insert_after, insert_before, new, qn, remove
 
 __all__: list[str] = []
 
 _DEFAULT_CELL_STYLE_NAME = qn("table:default-cell-style-name")
+_HEADER_COLUMNS = qn("table:table-header-columns")
+_COLUMN_GROUP = qn("table:table-column-group")
 
 
 def _column_definitions(parent: etree._Element) -> "Iterator[etree._Element]":
@@ -83,6 +85,41 @@ def _column_default_cell_style(table: etree._Element, col: int) -> "str | None":
         if col < seen:
             return tag.get(_DEFAULT_CELL_STYLE_NAME)
     return None
+
+
+def _define_columns_to(table: etree._Element, col: int) -> None:
+    """Declare definitions up to logical column `col`, if the sheet's stop
+    short of it: one `<table:table-column>` with no style, repeated over the
+    columns missing, so they take the default width until styled.
+
+    A sheet may declare fewer columns than its rows hold - a new sheet
+    declares one, and writing a cell grows the rows alone - and a column
+    with no definition had no style to write to (issue #28). LibreOffice
+    declares every column of a sheet; declaring them all as soon as the grid
+    widens would rewrite the definitions of every sheet that grows, so only
+    styling a column declares it, and the columns before it.
+
+    The new definition follows the last one, out of the print titles' group
+    or an outline group: neither should take in a column it did not hold.
+    With no definition at all, it goes before the rows, where ODF puts them."""
+    definitions = list(_column_definitions(table))
+    declared = sum(_repeat(tag, _COLUMNS_REPEATED) for tag in definitions)
+    if col < declared:
+        return
+    definition = new("table:table-column")
+    _set_repeat(definition, _COLUMNS_REPEATED, col + 1 - declared)
+    if definitions:
+        last = definitions[-1]
+        parent = last.getparent()
+        while parent is not None and parent is not table and parent.tag in (_HEADER_COLUMNS, _COLUMN_GROUP):
+            last, parent = parent, parent.getparent()
+        insert_after(last, definition)
+        return
+    first_row = next((e for e in table.iterchildren(etree.Element) if e.tag in _ROW_LEVEL), None)
+    if first_row is None:
+        table.append(definition)
+    else:
+        insert_before(first_row, definition)
 
 
 def _unrepeat_column_definition(table: etree._Element, col: int) -> etree._Element:

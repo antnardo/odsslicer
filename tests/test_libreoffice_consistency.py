@@ -190,6 +190,36 @@ def test_libreoffice_reads_back_row_column_table_styles(writable_reader, tmp_pat
 
 
 @requires_soffice
+def test_libreoffice_reads_the_widths_of_a_new_sheets_columns(tmp_path, libreoffice_export):
+    # issue #28: only the first column of a new sheet had a definition to
+    # style; the others are declared when styled, and LibreOffice must read
+    # them at the right columns
+    table = ODSReader.new()
+    sheet = table.sheet("Sheet1")
+    for j in range(3):
+        sheet[0, j].value = f"h{j}"
+    sheet.column_style(2).width = "5cm"
+    out = tmp_path / "widths.ods"
+    table.save(out)
+
+    xml = libreoffice_export(out, "fods").read_text(encoding="utf-8")
+    widths = dict(
+        re.findall(
+            r'style:name="([^"]+)" style:family="table-column">\s*'
+            r'<style:table-column-properties[^>]*?style:column-width="([^"]+)"',
+            xml,
+        )
+    )
+    columns = []
+    for name, repeat in re.findall(
+        r'<table:table-column table:style-name="([^"]+)"(?: table:number-columns-repeated="(\d+)")?', xml
+    ):
+        columns += [widths[name]] * int(repeat or 1)
+    assert re.fullmatch(r"5(\.\d+)?cm|1\.9[67]\d*in", columns[2])
+    assert columns[1] != columns[2]
+
+
+@requires_soffice
 def test_libreoffice_opens_a_document_created_from_scratch(tmp_path, libreoffice_export):
     table = ODSReader.new()
     sheet = table.sheet("Sheet1")

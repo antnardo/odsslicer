@@ -38,7 +38,7 @@ from lxml import etree
 
 from odsslicer.addresses import _parse_address
 from odsslicer.cell import Cell
-from odsslicer.columns import _column_definition_at, _unrepeat_column_definition
+from odsslicer.columns import _column_definition_at, _define_columns_to, _unrepeat_column_definition
 from odsslicer.constants import EMPTY_CELL
 from odsslicer.copying import _RangeCopy, _RangeSort
 from odsslicer.gridxml import _COLUMNS_REPEATED, _COVERED_CELL, _ROWS_REPEATED, _STYLE_NAME
@@ -450,9 +450,12 @@ class Sheet:
 
     def column_style(self, col: int) -> "ColumnStyle | None":
         """The resolved, writable `ColumnStyle` for logical column `col`
-        (see `ColumnStyle`), or `None` if no `<table:table-column>` covers
-        it or there's no owning `ODSReader`."""
-        if self.reader is None or _column_definition_at(self.table, col) is None:
+        (see `ColumnStyle`), or `None` if `col` is past both the grid and the
+        sheet's `<table:table-column>` definitions, or there's no owning
+        `ODSReader`. A column of the grid the sheet declares no definition
+        for - every column but the first of a new sheet - reads the default
+        style, and writing to it declares one (issue #28)."""
+        if self.reader is None or (col >= self.n_cols and _column_definition_at(self.table, col) is None):
             return None
         return ColumnStyle(sheet=self, col=col)
 
@@ -476,6 +479,7 @@ class Sheet:
         return tag
 
     def _ensure_column_style(self, col: int) -> etree._Element:
+        _define_columns_to(self.table, col)
         col_tag = _unrepeat_column_definition(self.table, col)
         tag = self.reader._catalog.fork_sheet_part_style(
             col_tag.get(_STYLE_NAME), "table-column", "ocos", "style:table-column-properties"

@@ -7,6 +7,15 @@ version (until 1.0, the API could change between minor versions).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every column of a sheet's grid has a style to write to** (#28): `column_style(j)` returned
+  `None` for every column but the first of a sheet made by `ODSReader.new()` or `add_sheet()`, even
+  once written to, since a new sheet declares a single `<table:table-column>` and writing a cell
+  grows the rows alone - a report written from scratch could not size its columns. A column of the
+  grid with no definition now reads the default style, and writing to it declares it, with the
+  columns before it left unstyled; the new definition stays out of the print titles' group.
+
 ## [1.0.1] — 2026-10-18
 
 ### Fixed

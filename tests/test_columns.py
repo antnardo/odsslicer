@@ -1,6 +1,7 @@
 """Column definitions: widths, default styles and print titles, by logical column."""
 
 import pytest
+from lxml import etree
 
 from conftest import (
     PRINT_TITLE_WIDTHS_XML,
@@ -167,3 +168,62 @@ def test_a_full_width_sheet_with_print_titles_keeps_its_width(tmp_path):
     r.save()
     definitions = saved_table(path).find_all("table:table-column")
     assert sum(_repeat(d, "table:number-columns-repeated") for d in definitions) == 16_384
+
+
+class TestUndeclaredColumns:
+    # issue #28: a new sheet declares one column, and writing a cell grows
+    # the rows alone - every other column had no style to write to
+
+    @pytest.mark.parametrize("make", ["new", "add_sheet"])
+    def test_column_of_a_new_sheet_is_styled_once_written(self, tmp_path, make):
+        r = ODSReader.new(sheet_name="A")
+        s = r.sheet("A") if make == "new" else r.add_sheet("B")
+        for j in range(3):
+            s[0, j].value = f"h{j}"
+        for j, width in enumerate(("2cm", "5cm", "3cm")):
+            s.column_style(j).width = width
+        path = tmp_path / "widths.ods"
+        r.save(path)
+        saved = ODSReader(path).sheet(s.name)
+        assert [saved.column_style(j).width for j in range(3)] == ["2cm", "5cm", "3cm"]
+
+    def test_undeclared_column_reads_the_default_style_without_declaring_it(self):
+        s = ODSReader.new().sheet("Sheet1")
+        s[0, 3].value = "x"
+        style = s.column_style(2)
+        assert style is not None
+        assert style.width is None
+        assert _defined_extent(s)[1] == 1
+
+    def test_styling_a_column_declares_it_and_the_ones_before_it_unstyled(self):
+        s = ODSReader.new().sheet("Sheet1")
+        s[0, 3].value = "x"
+        s.column_style(3).width = "4cm"
+        assert _defined_extent(s)[1] == 4
+        assert [s.column_style(j).width for j in range(1, 4)] == [None, None, "4cm"]
+
+    def test_column_past_the_grid_and_the_definitions_is_none(self):
+        s = ODSReader.new().sheet("Sheet1")
+        assert s.column_style(1) is None
+
+    def test_new_definition_stays_out_of_the_print_titles(self, tmp_path):
+        xml = "<table:table-header-columns><table:table-column/></table:table-header-columns>" + table_row(
+            text_cell("a"), text_cell("b"), text_cell("c")
+        )
+        s = ODSReader(ods_with_sheet(tmp_path / "titles.ods", xml)).sheet("Sheet1")
+        s.column_style(2).width = "4cm"
+        header = every(s.table, "table:table-header-columns")[0]
+        assert len(every(header, "table:table-column")) == 1
+        assert (
+            sum(_repeat(t, "table:number-columns-repeated") for t in every(s.table, "table:table-column"))
+            == 3
+        )
+        assert s.column_style(2).width == "4cm"
+
+    def test_sheet_with_no_definition_gets_one_before_its_rows(self, tmp_path):
+        xml = table_row(text_cell("a"), text_cell("b"))
+        s = ODSReader(ods_with_sheet(tmp_path / "bare.ods", xml)).sheet("Sheet1")
+        s.column_style(1).width = "4cm"
+        names = [etree.QName(e).localname for e in s.table.iterchildren(etree.Element)]
+        assert names[:3] == ["table-column", "table-column", "table-row"]
+        assert [s.column_style(j).width for j in range(2)] == [None, "4cm"]
