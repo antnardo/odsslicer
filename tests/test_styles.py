@@ -6,7 +6,7 @@ agree after either writes (audit before 1.0, part B1)."""
 import pytest
 from lxml import etree
 
-from conftest import FIXTURES_DIR, first, ods_with_prefixes, ods_with_sheet, table_row
+from conftest import FIXTURES_DIR, first, number_cell, ods_with_prefixes, ods_with_sheet, table_row
 from odsslicer import (
     Border,
     CellStyle,
@@ -868,3 +868,16 @@ def test_row_column_and_sheet_styles_read_back_after_a_save(writable_reader, tmp
     assert reread.row_style(0).height == "2cm"
     assert reread.column_style(0).width == "5cm"
     assert reread.style.tab_color == "#123456"
+
+
+def test_strikethrough_libreoffice_wrote_by_its_type_alone_is_read_and_taken_off(tmp_path):
+    style = (
+        '<style:style style:name="struck" style:family="table-cell">'
+        '<style:text-properties style:text-line-through-type="single"/></style:style>'
+    )
+    cell = '<table:table-cell table:style-name="struck"/>'
+    reader = ODSReader(ods_with_sheet(tmp_path / "struck.ods", table_row(cell, number_cell(1)), style))
+    cell = reader.sheets[0]["A1"]
+    assert cell.style.strikethrough is True
+    cell.style.strikethrough = False
+    assert cell.style.strikethrough is False

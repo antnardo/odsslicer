@@ -42,6 +42,7 @@ from odsslicer.pages import PageStyle
 from odsslicer.properties import DocumentProperties
 from odsslicer.protection import SheetProtection
 from odsslicer.reader import ODSReader
+from odsslicer.richtext import TextRun
 from odsslicer.selection import ArrayValues
 from odsslicer.sheet import Sheet
 from odsslicer.styles import Border, CellStyle, ColumnStyle, RowStyle, TableStyle
@@ -69,6 +70,7 @@ __all__ = [
     "Sheet",
     "SheetProtection",
     "TableStyle",
+    "TextRun",
     "Validation",
     "find_libreoffice",
     "libreoffice_command",

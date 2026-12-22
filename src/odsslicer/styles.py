@@ -158,15 +158,20 @@ def _flag(element: str, attribute: str, on: str, off: str, doc: str) -> "_StyleP
     return _StyleProperty(element, attribute, lambda raw: raw == on, lambda value: on if value else off, doc)
 
 
-def _drawn(raw: "str | None") -> bool:
-    """Whether a line style - an underline's, a strikethrough's - draws one."""
-    return raw not in (None, "none")
+# LibreOffice writes a line through the text by its type alone, and reads it by
+# either; ODF has both
+_STRUCK = ("style:text-line-through-style", "style:text-line-through-type")
 
 
-def _line(attribute: str, doc: str) -> "_StyleProperty[bool, bool]":
-    """A line drawn through or under the text: a solid one written, any
-    line style but `none` read as one (see `_drawn`)."""
-    return _StyleProperty(_TEXT, attribute, _drawn, lambda value: "solid" if value else "none", doc)
+def _line_drawn(*lines: "str | None") -> "bool | None":
+    """Whether the attributes `lines` of a line - an underline's, a
+    strikethrough's - draw one; `None` if they say nothing."""
+    said = [line for line in lines if line is not None]
+    return "none" not in said if said else None
+
+
+def _struck_through(value: bool) -> "dict[str, str]":  # noqa: FBT001 - the value, not a flag
+    return dict(zip(_STRUCK, ("solid", "single") if value else ("none", "none"), strict=True))
 
 
 def _int_or_none(raw: "str | None") -> "int | None":
@@ -346,10 +351,6 @@ class CellStyle:
 
     bold = _flag(_TEXT, "fo:font-weight", "bold", "normal", "Bold text.")
     italic = _flag(_TEXT, "fo:font-style", "italic", "normal", "Italic text.")
-    strikethrough = _line(
-        "style:text-line-through-style",
-        "Struck-through text: a solid line written, any line style but `none` read.",
-    )
     font_family = _text(_TEXT, "style:font-name", "The font, by its `style:font-face` name.")
     font_color = _text(_TEXT, "fo:color", 'The text\'s color, `"#rrggbb"`.')
     font_size = _text(_TEXT, "fo:font-size", 'The text\'s size, with its unit: `"10pt"`.')
@@ -382,7 +383,7 @@ class CellStyle:
         """Underlined text: written as a solid line in the text's color,
         three attributes a `_StyleProperty` - one attribute - cannot set;
         any line style but `none` reads as underlined."""
-        return _drawn(self._resolve(_TEXT, "style:text-underline-style"))
+        return bool(_line_drawn(self._resolve(_TEXT, "style:text-underline-style")))
 
     @underline.setter
     def underline(self, value: bool) -> None:
@@ -394,6 +395,15 @@ class CellStyle:
                 "style:text-underline-color": "font-color" if value else None,
             },
         )
+
+    @property
+    def strikethrough(self) -> bool:
+        """Struck-through text: a solid line written, any but `none` read."""
+        return bool(_line_drawn(*(self._resolve(_TEXT, attribute) for attribute in _STRUCK)))
+
+    @strikethrough.setter
+    def strikethrough(self, value: bool) -> None:
+        self._write_attrs(_TEXT, {**_struck_through(value)})
 
     @property
     def superscript(self) -> bool:

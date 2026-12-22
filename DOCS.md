@@ -69,6 +69,7 @@ sheet = table.sheet("Sheet1")
    - [Row, column and sheet styles](#row-column-and-sheet-styles)
 9. [Cell comments](#9-cell-comments)
 10. [Cell hyperlinks](#10-cell-hyperlinks)
+    - [Rich text: parts of a cell's text](#rich-text-parts-of-a-cells-text)
 11. [Document properties](#11-document-properties)
 12. [Performance](#12-performance)
     - [How it compares to other readers](#how-it-compares-to-other-readers)
@@ -1522,9 +1523,32 @@ cell.hyperlink = "https://anthropic.com" # wraps the cell's current text in a li
 cell.hyperlink = None                   # unwraps it, leaving the plain text in place
 ```
 
-Setting a hyperlink on an empty cell gives it empty text to wrap first. Only a whole-cell
-link is supported — a link on just part of the text isn't modeled. Writing a new `.value`
-afterwards replaces the text, link included, as in a real spreadsheet.
+Setting a hyperlink on an empty cell gives it empty text to wrap first. Writing a new `.value`
+afterwards replaces the text, link included, as in a real spreadsheet. A link on part of the text
+is a run's, below.
+
+### Rich text: parts of a cell's text
+
+```python
+cell.runs = ["Total ", TextRun("net", bold=True), " en €"]
+cell.runs      # [TextRun('Total '), TextRun('net', bold=True), TextRun(' en €')]
+cell.value     # "Total net en €"
+
+cell.runs = ["See ", TextRun("the site", hyperlink="https://example.org")]
+cell.runs = [replace(run, bold=None) for run in cell.runs]      # dataclasses.replace
+```
+
+`Cell.runs` is the text of a cell in pieces, each with what sets it apart from the rest: `bold`,
+`italic`, `underline`, `strikethrough`, `superscript`, `subscript`, `font_family`, `font_size`
+(`"14pt"`), `font_color` (`"#ff0000"`) and `hyperlink`. `None` leaves a property to the cell's style;
+`False` turns it off where the cell has it on. A `TextRun` is a value: change the list and assign it.
+
+`.value` and `.text` are the plain text, as ever: the texts of the runs, joined. Assigning runs makes
+the cell a text, as assigning a string to `.value` does; assigning `.value` replaces the text and its
+looks alike. Runs looking like one the cell had keep its style, with what `TextRun` has no name for,
+such as a shadow. `Sheet.copy` and `Sheet.sort` take it all along.
+
+LibreOffice gives a link the look of the run right before it: put some plain text in between.
 
 ---
 
@@ -1700,8 +1724,6 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
 - **A range over several sheets does not follow structural edits** (`$Jan.A1:$Mar.B9`), nor do
   the arrows LibreOffice's Detective draws. Everything else that names cells does — see
   [References follow structural edits](#references-follow-structural-edits).
-- **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
-  flattened on read and not writable.
 - **Not covered:** the criteria of an autofilter, charts and embedded images — which structural edits keep
   where they belong, see above.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the

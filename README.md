@@ -84,6 +84,7 @@ Each line links to the detailed section (with examples) in [DOCS.md](https://git
 | | [Row / column / sheet styles](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#row-column-and-sheet-styles) — height, width, visibility, tab color | `sheet.column_style(0).width = "5cm"` |
 | **Annotations** | [Comments](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#9-cell-comments) — text, author, date, visibility | `cell.comment = "Check this"` |
 | | [Hyperlinks](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#10-cell-hyperlinks) | `cell.hyperlink = "https://…"` |
+| | [Rich text](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#rich-text-parts-of-a-cells-text) — a word in bold, a link on part of a text | `cell.runs = ["Total ", TextRun("net", bold=True)]` |
 | **Document** | [Properties](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#11-document-properties) — title, author, keywords, typed custom properties | `table.properties.title = "Q4"` |
 
 See [Known limitations](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#13-known-limitations) for what's deliberately out of scope

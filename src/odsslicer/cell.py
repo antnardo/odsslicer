@@ -19,6 +19,8 @@ has more than one.
 
 import datetime as dt
 import math
+from collections.abc import Iterable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from lxml import etree
@@ -35,6 +37,7 @@ from odsslicer.formulas import (
     _normalize_odf_formula,
     _shift_odf_formula,
 )
+from odsslicer.richtext import TextRun, _as_runs, _is_rich, _RichText
 from odsslicer.selection import ArrayValues
 from odsslicer.styles import CellStyle
 from odsslicer.validation import Validation, _Validations
@@ -53,6 +56,7 @@ from odsslicer.xmltree import (
     child,
     children,
     clone,
+    descendants,
     following,
     new,
     paragraph_text,
@@ -67,6 +71,7 @@ from odsslicer.xmltree import (
 )
 
 if TYPE_CHECKING:
+    from odsslicer.catalog import _StyleCatalog
     from odsslicer.numberformat import NumberFormat
     from odsslicer.sheet import Sheet
 
@@ -661,6 +666,28 @@ class Cell:
         Comment(tag).text = value
 
     @property
+    def runs(self) -> "list[TextRun]":
+        """This cell's text in pieces, each with what sets it apart from the
+        rest - one word in bold, a link on another -, a `TextRun` per piece;
+        their texts, joined, are `.text`. Empty for a cell with no text.
+        Writable, with `TextRun`s or plain strings: the cell becomes a text,
+        as when `.value` is given one, and an empty list empties it. Writing
+        `.value` later replaces the text and its looks alike."""
+        return _RichText(self.cell, self._catalog()).read(self.text)
+
+    @runs.setter
+    def runs(self, value: "Iterable[TextRun | str]") -> None:
+        runs = _as_runs(value)
+        styles = _RichText(self.cell, self._catalog()).styles_in()
+        self.value = "".join(run.text for run in runs) or None
+        if runs:
+            _RichText(self.cell, self._catalog()).write(runs, styles)
+
+    def _catalog(self) -> "_StyleCatalog | None":
+        reader = self.sheet.reader if self.sheet is not None else None
+        return reader._catalog if reader is not None else None
+
+    @property
     def validation(self) -> "Validation | None":
         """What this cell lets one type into it, a `Validation` - `None` if
         anything goes. Writable: `cell.validation = Validation("list",
@@ -684,44 +711,46 @@ class Cell:
     @property
     def hyperlink(self) -> "str | None":
         """This cell's hyperlink URL (`xlink:href` on a `<text:a>`
-        wrapping the cell's whole text), or `None` if it has none.
+        wrapping the cell's text), or `None` if it has none - the first, if
+        parts of the text have several.
         Writable: `cell.hyperlink = "https://..."` wraps the cell's
         current text in a link (giving it empty text first if it has
         none yet); `cell.hyperlink = None` unwraps it, leaving the plain
-        text in place. Only a whole-cell link is supported - a link on
-        just part of the text, mixed with plain text, isn't modeled.
+        text in place. For a link on part of the text, see `runs`.
 
         Writing a new `.value` afterwards replaces the cell's text (link
         included) same as it always does - the link isn't carried over,
         since it was tied to that specific text."""
-        p = child(self.cell, "text:p")
-        if p is None:
-            return None
-        a = child(p, "text:a")
-        return a.get(qn("xlink:href")) if a is not None else None
+        links = self._links()
+        return links[0].get(qn("xlink:href")) if links else None
 
     @hyperlink.setter
     def hyperlink(self, url: "str | None") -> None:
-        self._prepare_for_write()
-        p = child(self.cell, "text:p")
-        if url is None:
-            if p is not None:
-                a = child(p, "text:a")
-                if a is not None:
-                    unwrap(a)
-            return
-        if not isinstance(url, str):
+        if url is not None and not isinstance(url, str):
             raise TypeError(f"cell.hyperlink must be a str or None, got {type(url)!r}")
+        self._prepare_for_write()
+        links = self._links()
+        if url is None:
+            for link in links:
+                unwrap(link)
+            return
+        if links:
+            links[0].set(qn("xlink:href"), url)
+            return
+        p = child(self.cell, "text:p")
         if p is None:
             self._set_text(self.text or "")
             p = cast(etree._Element, child(self.cell, "text:p"))
-        a = child(p, "text:a")
-        if a is None:
-            # the link given at creation, so that `new` declares `xlink`,
-            # which a document that has no link yet may not bind
-            a = new("text:a", {"xlink:href": url})
-            # the paragraph's content moves into the link as it is - spans and
-            # encoded spaces included - rather than flattened to its text
-            wrap_contents(p, a)
-        else:
-            a.set(qn("xlink:href"), url)
+        if _is_rich(self.cell):
+            # a link in each piece: LibreOffice shows nothing of a formatted
+            # text within a link
+            rich = _RichText(self.cell, self._catalog())
+            rich.write([replace(run, hyperlink=url) for run in self.runs], rich.styles_in())
+            return
+        # the link given at creation, so that `new` declares `xlink`, which a
+        # document that has no link yet may not bind; the paragraph's content
+        # moves into it as it is - encoded spaces included
+        wrap_contents(p, new("text:a", {"xlink:href": url}))
+
+    def _links(self) -> "list[etree._Element]":
+        return [link for p in children(self.cell, "text:p") for link in descendants(p, "text:a")]

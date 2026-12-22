@@ -33,6 +33,7 @@ from odsslicer.numberformat import _NUMBER_STYLE_TAGS, NumberFormatSpec, _number
 from odsslicer.package import _Package
 from odsslicer.xmltree import (
     NAMESPACES,
+    attributes,
     child,
     children,
     clone,
@@ -55,6 +56,8 @@ _PARENT_STYLE_NAME = qn("style:parent-style-name")
 _DATA_STYLE_NAME = qn("style:data-style-name")
 # the prefix of the name of a cell's own style, forked by odsslicer
 _CELL_STYLE_PREFIX = "ocs"
+# and of the look of a part of a cell's text
+_TEXT_STYLE_PREFIX = "otx"
 # `<style:style>` children whose attributes merge along the inheritance
 # chain (a nearer style overriding one attribute must not drop the
 # others); any other child - `style:map`, carrying conditional formats -
@@ -90,6 +93,8 @@ class _StyleCatalog:
         self._date_formatted_styles: dict[tuple[str | None, str], str] = {}
         # number formats, by name: whether each counts time in full, [HH]:MM
         self._elapsed_formats: dict[str, bool] = {}
+        # text styles odsslicer made, by their properties - see `text_style`
+        self._text_styles: dict[frozenset[tuple[str, str]], str] | None = None
 
     # finding
 
@@ -268,6 +273,39 @@ class _StyleCatalog:
         for style in reversed(automatic):
             _copy_style_into(tag, style)
         return tag
+
+    def text_style(self, attrs: "dict[str, str]") -> str:
+        """The name of a text style with the text properties `attrs`, one for
+        all the runs that look alike: made on first use, or taken from those
+        odsslicer left in the file before."""
+        if self._text_styles is None:
+            self._text_styles = {
+                frozenset(attributes(props).items()): cast(str, style.get(_STYLE_NAME))
+                for style in children(self.automatic_styles(), "style:style")
+                if style.get(_STYLE_FAMILY) == "text"
+                and _is_forked_style_name(style.get(_STYLE_NAME), _TEXT_STYLE_PREFIX)
+                and (props := child(style, "style:text-properties")) is not None
+            }
+        key = frozenset(attrs.items())
+        if key not in self._text_styles:
+            if "style:font-name" in attrs:
+                self._declare_font(attrs["style:font-name"])
+            style = self.new_style("text", _TEXT_STYLE_PREFIX)
+            style.append(new("style:text-properties", attrs))
+            self._text_styles[key] = cast(str, style.get(_STYLE_NAME))
+        return self._text_styles[key]
+
+    def _declare_font(self, name: str) -> None:
+        """Have `content.xml` declare the font `name`, which a style only
+        names: LibreOffice passes over one that is declared nowhere."""
+        root = self._package.content_root()
+        fonts = child(root, "office:font-face-decls")
+        if fonts is None:
+            fonts = new("office:font-face-decls")
+            insert_before(self.automatic_styles(), fonts)
+        if all(font.get(_STYLE_NAME) != name for font in children(fonts, "style:font-face")):
+            family = f"'{name}'" if " " in name else name
+            fonts.append(new("style:font-face", {"style:name": name, "svg:font-family": family}))
 
     def fork_sheet_part_style(
         self, current_name: "str | None", family: str, prefix: str, props_tag_name: str

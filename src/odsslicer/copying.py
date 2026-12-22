@@ -22,11 +22,15 @@ import functools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from lxml import etree
+
 from odsslicer.columns import _column_default_cell_style
 from odsslicer.datetimes import _comparable
 from odsslicer.formulas import _shift_odf_formula
 from odsslicer.gridxml import _STYLE_NAME
-from odsslicer.xmltree import qn, unset
+from odsslicer.richtext import _is_rich
+from odsslicer.values import _STRING_VALUE
+from odsslicer.xmltree import children, clone, qn, remove, unset
 
 if TYPE_CHECKING:
     from odsslicer.cell import Cell
@@ -46,6 +50,9 @@ class _CellContent:
     value: Any
     formula: "str | None"
     style_name: "str | None"
+    # its paragraphs, if a part of its text has a look or a link of its own:
+    # within a document, the elements say all of it
+    paragraphs: "tuple[etree._Element, ...]" = ()
 
 
 def _write(target: "Cell", content: _CellContent, style_name: "str | None", drow: int, dcol: int) -> None:
@@ -58,8 +65,21 @@ def _write(target: "Cell", content: _CellContent, style_name: "str | None", drow
         target.style = content.style_name
     if content.formula is not None:
         target._write_formula(_shift_odf_formula(content.formula, drow, dcol))
-    else:
-        target.value = content.value
+        return
+    target.value = content.value
+    if content.paragraphs:
+        for plain in children(target.cell, "text:p"):
+            remove(plain)
+        for paragraph in content.paragraphs:
+            target.cell.append(clone(paragraph))
+
+
+def _rich_paragraphs(cell: "Cell") -> "tuple[etree._Element, ...]":
+    """The paragraphs of `cell`, copied, if its text is more than a text -
+    unless what it shows is not in them (see `Cell.__init__`)."""
+    if cell.format != "string" or cell.cell.get(_STRING_VALUE) is not None or not _is_rich(cell.cell):
+        return ()
+    return tuple(clone(paragraph) for paragraph in children(cell.cell, "text:p"))
 
 
 class _RangeCopy:
@@ -80,7 +100,7 @@ class _RangeCopy:
         snapshot = [
             [
                 # the style it shows with, its column's if it has none
-                _CellContent(cell.value, cell.formula, cell._style_name())
+                _CellContent(cell.value, cell.formula, cell._style_name(), _rich_paragraphs(cell))
                 for cell in (sheet._cell(r, c) for c in range(col0, col1 + 1))
             ]
             for r in range(row0, row1 + 1)
@@ -168,4 +188,4 @@ class _RangeSort:
                 _write(target, content, self._style_name(target), new_row - old_row, 0)
 
     def _content(self, cell: "Cell") -> _CellContent:
-        return _CellContent(cell.value, cell.formula, self._style_name(cell))  # as in `_RangeCopy`
+        return _CellContent(cell.value, cell.formula, self._style_name(cell), _rich_paragraphs(cell))

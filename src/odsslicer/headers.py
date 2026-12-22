@@ -25,6 +25,7 @@ from odsslicer.xmltree import (
     qn,
     set_paragraph_text,
     unset,
+    unwrap,
 )
 
 __all__ = ["HeaderFooter"]
@@ -131,11 +132,11 @@ def _paragraph(line: str) -> etree._Element:
     paragraph = new(_PARAGRAPH)
     for text, field in _pieces(line):
         if text:
-            # a span of its own encodes its spaces as `set_paragraph_text`
-            # does, whatever comes before it
+            # through a span, so that its spaces are encoded whatever is before it
             span = new("text:span")
-            set_paragraph_text(span, text)
             paragraph.append(span)
+            set_paragraph_text(span, text)
+            unwrap(span)
         if field is not None:
             paragraph.append(new(_FIELDS[field]))
     return paragraph

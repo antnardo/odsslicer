@@ -146,8 +146,7 @@ des features.
 - ~~Volets figés~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Protection au niveau de la feuille entière~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Regroupement de lignes/colonnes~~ — fait le 2026-12-22 (voir la relecture, point 4).
-- Texte enrichi partiel dans une cellule (un mot en gras au milieu d'une phrase) — `Cell.text`
-  aplatit tout aujourd'hui ; écrire ce genre de mise en forme mixte serait un chantier à part.
+- ~~Texte enrichi partiel dans une cellule~~ — fait le 2026-12-22 (voir la relecture, point 3).
 
 ## Probablement hors de portée durablement
 
@@ -209,7 +208,7 @@ même fichier, puis toutes les adresses confrontées. Les écarts sont voulus :
 Non couvert : les flèches du Détective (`table:detective`), rangées dans les
 cellules.
 
-### 3. Texte enrichi partiel — conception (2026-12-22)
+### 3. Texte enrichi partiel — **fait** (conçu puis codé le 2026-12-22, `richtext.py`)
 
 Mesuré sur 2 308 vrais fichiers (comptes seuls) : 576 portent du texte enrichi dans une cellule,
 presque toujours un `text:span` ou un `text:a` directement dans le `text:p`. Ce qu'ils règlent :
@@ -232,6 +231,12 @@ cell.runs                # [TextRun("Total "), TextRun("net", bold=True), TextRu
 - Une suite réécrite à l'identique garde son style d'origine, donc ce que `TextRun` ne sait pas dire
   (ombre, langue) ; ce qui change perd ces réglages-là.
 - `Sheet.copy` et `Sheet.sort` emportent le texte enrichi et les liens, qu'ils effaçaient.
+
+**Vérifié** : par LibreOffice, qui relit puis enregistre les mêmes suites ; et sur 890 vrais fichiers,
+où les 1 083 cellules enrichies réécrites avec leurs propres suites se relisent identiques. Appris en
+route : dans Calc un lien est un champ, qui n'affiche rien si la mise en forme est dedans (`text:span`
+autour de `text:a`, jamais l'inverse), et qui prend l'allure de la suite juste avant ; LibreOffice écrit
+le barré par `style:text-line-through-type` seul, que `CellStyle` ne lisait pas.
 
 **Écarté** : des vues modifiables (`cell.runs[1].bold = True`), qui demandent de suivre les éléments
 quand le texte change sous elles ; un balisage dans le texte (`"Total **net**"`), qui oblige à

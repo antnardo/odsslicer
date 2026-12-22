@@ -27,6 +27,8 @@ version (until 1.0, the API could change between minor versions).
 - **Frozen rows and columns**: `sheet.freeze_panes` is the first cell that scrolls, `"B2"` freezing
   the first row and the first column; `None` freezes nothing.
 
+- **Rich text**: `cell.runs` reads and writes a cell's text in pieces, `TextRun`s - a word in bold, in
+  color, raised, a link on part of the text. `.value` and `.text` stay the plain text.
 - **Groups of rows and columns**: `sheet.group_rows("3:8", collapsed=True)`, `ungroup_rows`,
   `row_groups` - a list of `OutlineGroup` - and the same for columns; `sheet.title_rows` and
   `sheet.title_columns`, printed again on every page.
@@ -42,6 +44,7 @@ version (until 1.0, the API could change between minor versions).
   document's, as dates already did. `.text` of a number just written with a format, and no other cell
   to take example from, reads `1 234,50 €` in a French document, with no-break spaces, where it read
   `1,234.50 €`. `.value` is what it was.
+- **`Sheet.copy` and `Sheet.sort` take rich text and links along**, where they kept the plain text.
 - **`Sheet.copy` takes a cell's validation along**, as a spreadsheet's copy-paste does, and leaves
   none where the source has none: a row copied down keeps its drop-down lists.
 - **`delete_sheet` removes what was laid on the sheet**: its filters and other database ranges,
@@ -58,6 +61,10 @@ version (until 1.0, the API could change between minor versions).
 - **A row or column inserted next to a group or to the print titles lands on the side LibreOffice puts
   it**: in a group when right after it, out of it when before, never in the titles from either end.
   Data written below a group no longer joins it, and a group deleted whole leaves no empty element.
+- **`cell.style.strikethrough` reads what LibreOffice writes**: a line through given by its type alone
+  read `False`.
+- **A link on a formatted text shows in LibreOffice**: `cell.hyperlink = url` put the formatting inside
+  the link, of which LibreOffice Calc shows nothing; and a link inside a formatted text is now read.
 - **A sheet keeps its page layout when its style is written to**: setting `sheet.style.tab_color` or
   `.visible` lost the page style the sheet printed with.
 - **A renamed sheet keeps its view**: its frozen panes, its zoom, and whether the document opens on
