@@ -61,11 +61,13 @@ Each line links to the detailed section (with examples) in [DOCS.md](https://git
 | | [Data validation](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#data-validation-and-drop-down-lists) — drop-down lists, bounds, messages | `sheet["B2:B9"].validation = Validation("list", choices=["yes", "no"])` |
 | **Files & sheets** | [New file from scratch](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#creating-a-new-file-from-scratch) | `ODSReader.new()` |
 | | [Add / rename / reorder / delete sheets](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#adding-renaming-reordering-deleting-sheets) — renaming fixes cross-sheet formulas | `table.rename_sheet("Sheet1", "Q4")` |
+| | [Protect a sheet](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#protecting-a-sheet) — password, actions left allowed | `sheet.protect("secret")` |
 | **Structure** | [Insert rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#inserting-rows-and-columns) — [everything that names cells](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#references-follow-structural-edits) follows: formulas, charts, names, filters, conditional formats, print ranges | `sheet.insert_rows(2, 5)` |
 | | [Delete rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#deleting-rows-and-columns) — the same, batchable | `sheet.delete_rows([3, 7, 20])` |
 | | [Copy cells/ranges](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#copying-cells-and-ranges) — value + formula + style, overlap-safe | `sheet.copy("A1:B2", "D5")` |
 | | [Sort a range](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#sorting-a-range) — stable, `None` last, formulas follow their row | `sheet.sort("A2:C10", by=1)` |
 | | [Merge / unmerge](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#merged-cells) + read merge state | `sheet.merge("A1:C2")`, `cell.merge_range` |
+| | [Autofilters](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#autofilters) — filter buttons on a header row | `sheet.autofilter = "A1:D40"` |
 | **Formulas** | [Write in ordinary syntax](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#writing-a-formula), translated to ODF's | `cell.formula = "IF(A1>0,1,-1)"` |
 | | [Read back in ordinary syntax](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#reading-a-formula-back-in-ordinary-syntax) | `cell.formula_friendly` |
 | | [Fill across a range](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#filling-a-formula-across-a-range) like a fill handle | `cell.fill_formula("B3:B10")` |

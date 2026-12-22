@@ -37,6 +37,7 @@ from odsslicer.libreoffice import (
 from odsslicer.numberformat import NumberFormat, NumberFormatSpec
 from odsslicer.package import EncryptedDocumentError, MalformedDocumentError
 from odsslicer.properties import DocumentProperties
+from odsslicer.protection import SheetProtection
 from odsslicer.reader import ODSReader
 from odsslicer.selection import ArrayValues
 from odsslicer.sheet import Sheet
@@ -60,6 +61,7 @@ __all__ = [
     "ODSReader",
     "RowStyle",
     "Sheet",
+    "SheetProtection",
     "TableStyle",
     "Validation",
     "find_libreoffice",

@@ -140,10 +140,9 @@ des features.
 ## Gaps identifiés — utiles mais plus de niche
 
 - ~~Validation de données / listes déroulantes~~ — fait le 2026-12-22 (voir la relecture, point 4).
-- Filtres automatiques / plages de base de données (`table:database-ranges`).
+- ~~Filtres automatiques~~ — fait le 2026-12-22, sans les critères (voir la relecture, point 4).
 - Volets figés / vue scindée (config-items dans `settings.xml`).
-- Protection au niveau de la feuille entière (`table:protected` sur `table:table` — distinct de
-  `style:cell-protect`, déjà supporté par cellule).
+- ~~Protection au niveau de la feuille entière~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - Regroupement de lignes/colonnes (plan, `table:table-row-group`).
 - Texte enrichi partiel dans une cellule (un mot en gras au milieu d'une phrase) — `Cell.text`
   aplatit tout aujourd'hui ; écrire ce genre de mise en forme mixte serait un chantier à part.
@@ -216,8 +215,11 @@ gros des quatre : conception d'API avant code.
 
 ### 4. Les non-couverts — trois niveaux, et une marche commune
 
-- **Immédiat** : protection de la feuille (`table:protected` + `table:protection-key` sur
-  `table:table`) — un attribut, une propriété.
+- **Protection de la feuille — fait** (2026-12-22, `protection.py`) : `sheet.protect(password,
+  allow=...)`, `sheet.unprotect()`, `sheet.protection`. L'empreinte de LibreOffice est le SHA-1 du
+  mot de passe en UTF-16 petit-boutiste, sans que rien ne le documente ; vérifié en lui faisant ôter
+  une protection écrite ici. Des méthodes plutôt qu'une propriété inscriptible : le mot de passe
+  s'écrit et ne se relit pas.
 - **Validations et listes déroulantes — fait** (2026-12-22, `validation.py`). `Cell.validation`
   rend et reçoit un `Validation`, enregistrement figé ; une sélection en reçoit un pour toutes ses
   cellules. Relu par LibreOffice (20 règles, une par genre et par option). Choix à savoir :
@@ -229,7 +231,11 @@ gros des quatre : conception d'API avant code.
   - `table:display-list="no"` pour cacher le bouton : la norme dit `none`, que LibreOffice ignore ;
   - sans `table:error-message`, LibreOffice accepte tout en silence : l'élément est toujours écrit ;
   - `Sheet.copy` emporte la règle, `Sheet.sort` non.
-- **Filtres automatiques** : `table:database-range`.
+- **Filtres automatiques — fait, sans les critères** (2026-12-22, `filters.py`) : `sheet.autofilter`
+  est une adresse ou `None`. Retirer un filtre rend visibles les lignes qu'il masquait
+  (`table:visibility="filter"`). Reste ouvert, si le besoin vient : écrire des critères
+  (`sheet.autofilter` deviendrait un enregistrement, ou une méthode `filter_rows`), ce qui oblige à
+  masquer les lignes soi-même, donc à comparer les valeurs comme LibreOffice.
 - **Regroupement de lignes/colonnes** : `table:table-row-group` imbrique les lignes ; le
   chargement les trouve déjà (recherche récursive), mais insertion, suppression et bornes de
   groupe demandent du soin.

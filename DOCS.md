@@ -36,12 +36,14 @@ sheet = table.sheet("Sheet1")
 3. [Files and sheets](#3-files-and-sheets)
    - [Creating a new file from scratch](#creating-a-new-file-from-scratch)
    - [Adding, renaming, reordering, deleting sheets](#adding-renaming-reordering-deleting-sheets)
+   - [Protecting a sheet](#protecting-a-sheet)
 4. [Rows, columns and ranges](#4-rows-columns-and-ranges)
    - [Inserting rows and columns](#inserting-rows-and-columns)
    - [Deleting rows and columns](#deleting-rows-and-columns)
    - [Copying cells and ranges](#copying-cells-and-ranges)
    - [Sorting a range](#sorting-a-range)
    - [Merged cells](#merged-cells)
+   - [Autofilters](#autofilters)
 5. [Formulas](#5-formulas)
    - [Writing a formula](#writing-a-formula)
    - [Reading a formula back in ordinary syntax](#reading-a-formula-back-in-ordinary-syntax)
@@ -599,6 +601,26 @@ table.delete_sheet("Data")
   elsewhere is left as it is: a spreadsheet shows an error there, until a sheet of that name is
   added again, which is how to replace a sheet.
 
+### Protecting a sheet
+
+```python
+sheet.protect()                                    # no password
+sheet.protect("secret", allow=["select_protected", "select_unprotected", "autofilter"])
+sheet.protection                                   # None, or a SheetProtection
+sheet.protection.has_password, sheet.protection.allowed
+sheet.unprotect()                                  # whatever the password
+
+sheet["B2"].style.protection = "none"              # a cell that stays open to typing
+```
+
+A protected sheet refuses changes to its cells in a spreadsheet, but for those whose style says
+otherwise, and asks for the password, if there is one, before taking the protection off. `allow`
+names what stays allowed: `"select_protected"` and `"select_unprotected"` cells (the default),
+`"insert_rows"`, `"insert_columns"`, `"delete_rows"`, `"delete_columns"`, `"autofilter"`, `"pivot"`.
+
+It guards against slips, not against anyone: the content is in the file in the clear, and
+`odsslicer` writes to a protected sheet and unprotects it without the password.
+
 ---
 
 ## 4. Rows, columns and ranges
@@ -719,6 +741,20 @@ cell is already part of another merge. A range already merged the same way is le
 code written for 0.13, where writing into a merge's master undid the merge, merges it again
 after the write. `unmerge` raises `ValueError` if `address` isn't a single cell, or isn't part
 of any merge.
+
+### Autofilters
+
+```python
+sheet.autofilter = "A1:D40"      # buttons on the header row, A1:D1
+sheet.autofilter                 # "A1:D40", or None
+sheet.autofilter = None          # takes them off, and shows the rows the filter hid
+```
+
+The criteria are chosen in the spreadsheet: `odsslicer` keeps those of a file but neither writes nor
+applies any. They last as long as the range does: assigning another one — to take in rows added
+below, say — drops them and shows every row again. A named database range at that very address gets
+the buttons itself. A sheet has one autofilter here; in a file with several, each on its named range,
+the first is read, and assigning one takes the buttons off the others.
 
 ---
 
@@ -1587,8 +1623,7 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   [References follow structural edits](#references-follow-structural-edits).
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
-- **Not covered:** autofilters, frozen panes, sheet-level
-  protection, row/column grouping, charts and embedded images — which structural edits keep
+- **Not covered:** the criteria of an autofilter, frozen panes, row/column grouping, charts and embedded images — which structural edits keep
   where they belong, see above — page layout/printing.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the
   bottom of a sheet (LibreOffice and Excel declare its full 1,048,576-row height that way) and

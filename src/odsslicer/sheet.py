@@ -19,7 +19,8 @@ element (`table`):
 - `growth._Growth` grows the grid and edits what lies past it,
   `structure._StructureEdits` inserts and deletes rows and columns;
 - `copying._RangeCopy` and `_RangeSort` move what cells hold,
-  `pivots._PivotTables` writes a pivot table's definition;
+  `pivots._PivotTables` writes a pivot table's definition,
+  `filters._AutoFilter` a filter's buttons, `protection` the sheet's;
 - `gridxml` and `columns` are the sheet's XML, functions on elements.
 
 What stays here is the API, with its docstrings - every public method hands
@@ -41,11 +42,13 @@ from odsslicer.cell import Cell
 from odsslicer.columns import _column_definition_at, _define_columns_to, _unrepeat_column_definition
 from odsslicer.constants import EMPTY_CELL
 from odsslicer.copying import _RangeCopy, _RangeSort
+from odsslicer.filters import _AutoFilter
 from odsslicer.gridxml import _COLUMNS_REPEATED, _COVERED_CELL, _ROWS_REPEATED, _STYLE_NAME
 from odsslicer.growth import _Growth
 from odsslicer.loading import _GridLoader
 from odsslicer.merges import _Merges
 from odsslicer.pivots import _PivotFields, _PivotTables
+from odsslicer.protection import _ALLOWED, SheetProtection, _protect, _read, _unprotect
 from odsslicer.selection import ArrayValues
 from odsslicer.structure import _StructureEdits
 from odsslicer.styles import ColumnStyle, RowStyle, TableStyle
@@ -307,6 +310,58 @@ class Sheet:
         aggregation function, or a pivot table name already in use.
         """
         _PivotTables(self).create(source, target, _PivotFields.of(rows, columns, values), name)
+
+    @property
+    def autofilter(self) -> "str | None":
+        """The range whose first row shows the buttons to filter it by,
+        `"A1:C20"` - `None` if there is none. Writable: assign a range address
+        to put them on its header row, `None` to take them off, which shows
+        the rows the criteria hid. A sheet has one here; assigning another
+        range takes the buttons, and the criteria, off the first.
+
+        The criteria are the user's to choose, in the spreadsheet: those of a
+        file are kept as long as the range is, and never applied again - a
+        row added to a filtered range shows until LibreOffice reapplies
+        them."""
+        return _AutoFilter(self).address() if self.reader is not None else None
+
+    @autofilter.setter
+    def autofilter(self, address: "str | None") -> None:
+        if self.reader is None:
+            raise RuntimeError(f"sheet {self.name!r} has no owning ODSReader and cannot be filtered")
+        if address is None:
+            _AutoFilter(self).take_off()
+        elif isinstance(address, str):
+            _AutoFilter(self).put_on(self._resolve_range(address))
+        else:
+            raise TypeError(f"sheet.autofilter must be a range address or None, got {type(address)!r}")
+
+    @property
+    def protection(self) -> "SheetProtection | None":
+        """How the sheet is protected, a `SheetProtection`, `None` if it is
+        not. See `protect` and `unprotect`."""
+        return _read(self.table)
+
+    def protect(self, password: "str | None" = None, *, allow: "Iterable[str]" = _ALLOWED) -> None:
+        """Protect the sheet: a spreadsheet then refuses to change its
+        cells, but for those whose style says otherwise -
+        `sheet["B2"].style.protection = "none"` - and asks for `password`, if
+        one is given, to take the protection off.
+
+        `allow` names what stays allowed: `"select_protected"` and
+        `"select_unprotected"` cells, both by default, `"insert_rows"`,
+        `"insert_columns"`, `"delete_rows"`, `"delete_columns"`,
+        `"autofilter"`, `"pivot"`. `ValueError` for another name.
+
+        Meant against slips, not against anyone: the content is in the file
+        in the clear, and odsslicer writes to a protected sheet, or
+        unprotects it, without the password. Protecting a sheet again
+        replaces its password and what it allows."""
+        _protect(self.table, password, allow)
+
+    def unprotect(self) -> None:
+        """Take the sheet's protection off, whatever its password."""
+        _unprotect(self.table)
 
     def grow_to(self, row: int, col: int) -> None:
         """Extend the sheet, if needed, so that (row, col) exists.

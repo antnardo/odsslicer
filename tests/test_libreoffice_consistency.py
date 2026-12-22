@@ -15,6 +15,7 @@ Skipped automatically if no `soffice`/`libreoffice` binary is on PATH (not
 installed in CI by default) - install LibreOffice locally to run these.
 """
 
+import dataclasses
 import datetime as dt
 import re
 
@@ -30,6 +31,7 @@ from conftest import (
     PRINT_TITLE_XML,
     addresses_holding,
     chart_frame,
+    convert_with_libreoffice,
     document_in,
     empty_cells,
     encoded_whitespace_ods,
@@ -46,7 +48,7 @@ from conftest import (
     text_cell,
     with_chart,
 )
-from odsslicer import Border, NumberFormat, NumberFormatSpec, ODSReader
+from odsslicer import Border, NumberFormat, NumberFormatSpec, ODSReader, Validation
 
 
 @requires_soffice
@@ -1304,3 +1306,34 @@ def test_recalculate_with_update_links_follows_a_moved_folder(tmp_path):
     _write_students(second / "students.ods", "Bob")
     recalculate(second / "workbook.ods", update_links=True)
     assert _names_read(second / "workbook.ods") == ("Bob", "Bob")
+
+
+@requires_soffice
+def test_libreoffice_keeps_validations_filter_and_protection(tmp_path):
+    """Saved again by LibreOffice, in the format it was written in: a rule,
+    a filter or a protection it did not understand would not come back."""
+    reader = ODSReader.new("Marks")
+    sheet = reader.sheet("Marks")
+    sheet["A1:C3"].value = [["Name", "Mark", "Seen"], ["a", 12, "yes"], ["b", 9.5, "no"]]
+    rules = {
+        "A2": Validation("length", "between", 1, 40),
+        "B2": Validation("decimal", "<=", "=B1+$D$1", error_title="Mark", error_message="Too high\nby far"),
+        "B3": Validation("date", ">", dt.date(2026, 9, 1), on_error="warning"),
+        "C2": Validation("list", choices=["yes", 'a "b"; c'], sort_choices=True, allow_empty=False),
+        "C3": Validation("list", source="$Marks.$A$2:$A$3", dropdown=False, input_message="Pick one"),
+    }
+    for address, rule in rules.items():
+        sheet[address].validation = rule
+    sheet.autofilter = "A1:C3"
+    sheet.protect("secret", allow=["autofilter", "select_unprotected"])
+    protection = sheet.protection
+    reader.save(tmp_path / "in.ods")
+
+    (tmp_path / "out").mkdir()
+    saved = ODSReader(convert_with_libreoffice(tmp_path / "in.ods", "ods", tmp_path / "out")).sheet("Marks")
+    # LibreOffice names the sheet of a range only where it is another one
+    rules["C3"] = dataclasses.replace(rules["C3"], source=saved["C3"].validation.source)
+    assert saved["C3"].validation.source.endswith("$A$2:$A$3")
+    assert {address: saved[address].validation for address in rules} == rules
+    assert saved.autofilter == "A1:C3"
+    assert saved.protection == protection

@@ -20,6 +20,10 @@ version (until 1.0, the API could change between minor versions).
   `sheet["B2:B40"].validation = Validation("list", choices=["yes", "no"])` writes it - lists, bounds
   on numbers, dates, times and lengths, formulas, with their help and error messages. `Validation` is
   exported from `odsslicer`.
+- **Autofilters**: `sheet.autofilter` reads the range whose header row shows filter buttons, puts them
+  on another, or takes them off, showing the rows the filter hid.
+- **Sheet protection**: `sheet.protect(password, allow=...)`, `sheet.unprotect()`, and
+  `sheet.protection`, a `SheetProtection`. The password is digested as LibreOffice does.
 
 ### Changed
 

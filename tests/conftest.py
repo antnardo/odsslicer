@@ -163,7 +163,11 @@ def every(where, name, **attrs):
 
 
 # what stands before the sheets in `<office:spreadsheet>`; the rest comes after them
-_BEFORE_THE_SHEETS = {qn("table:content-validations"), qn("table:label-ranges")}
+_BEFORE_THE_SHEETS = {
+    qn("table:calculation-settings"),
+    qn("table:content-validations"),
+    qn("table:label-ranges"),
+}
 
 
 def ods_with_sheet(path, table_xml, styles_xml="", spreadsheet_xml="", **table_attrs):
