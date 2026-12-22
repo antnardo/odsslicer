@@ -90,8 +90,8 @@ READ = [
     ("oooc:cell-content-text-length()=3", ("length", "=", 3, None)),
     (
         "of:cell-content-is-decimal-number() and "
-        "cell-content-is-between(MIN(1;[.B1]),MAX([.B1:.B9];&quot;a,b&quot;))",
-        ("decimal", "between", "=MIN(1,B1)", '=MAX(B1:B9,"a,b")'),
+        "cell-content-is-between(MIN({1,2};[.B1]),MAX([.B1:.B9];&quot;a,b&quot;))",
+        ("decimal", "between", "=MIN({1,2},B1)", '=MAX(B1:B9,"a,b")'),
     ),
     (
         "of:cell-content-is-date() and cell-content()&gt;DATE(2026;13;45)",
@@ -184,6 +184,28 @@ def test_messages_and_flags_round_trip(reader, sheet, tmp_path, rule):
     sheet["A1"].value = 1
     sheet["A1"].validation = rule
     assert reopened(reader, tmp_path)["A1"].validation == rule
+
+
+def test_hidden_list_is_written_as_libreoffice_reads_it(reader, sheet):
+    # not ODF's "none", for which LibreOffice 26.8 shows the button
+    sheet["A1"].validation = Validation("list", choices=["a"], dropdown=False)
+    assert rules(reader)[0].get(qn("table:display-list")) == "no"
+
+
+def test_help_message_turned_off_is_not_read(tmp_path):
+    help_message = (
+        '<table:help-message table:title="T" table:display="false"><text:p>x</text:p></table:help-message>'
+    )
+    rule = with_rule(tmp_path / "a.ods", content=help_message)["B1"].validation
+    assert (rule.input_title, rule.input_message) == (None, None)
+
+
+def test_rule_running_a_macro_is_not_taken_for_a_plain_one(tmp_path):
+    error = '<table:error-message table:message-type="macro" table:display="true"/>'
+    sheet = with_rule(tmp_path / "a.ods", content=f"{error}<office:event-listeners/>")
+    assert sheet["B1"].validation == Validation()
+    sheet["A1"].validation = Validation()
+    assert len(rules(sheet.reader)) == 2
 
 
 def test_selection_shares_one_rule_whose_references_move(reader, sheet):
