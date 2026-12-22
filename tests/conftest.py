@@ -162,12 +162,18 @@ def every(where, name, **attrs):
     ]
 
 
-def ods_with_sheet(path, table_xml, styles_xml=""):
+# what stands before the sheets in `<office:spreadsheet>`; the rest comes after them
+_BEFORE_THE_SHEETS = {qn("table:content-validations"), qn("table:label-ranges")}
+
+
+def ods_with_sheet(path, table_xml, styles_xml="", spreadsheet_xml="", **table_attrs):
     """Save at `path` a document whose only sheet, Sheet1, is made of
     `table_xml` - `<table:table-column>` and `<table:table-row>` elements
     written as another application would write them, since odsslicer's own
     writer never produces most of what a sheet can hold - with
-    `styles_xml` added to its automatic styles. Returns `path`."""
+    `styles_xml` added to its automatic styles, `spreadsheet_xml` around the
+    sheet, where ODF wants each element, and the attributes `table_attrs` on
+    the sheet, spelled as for `first`. Returns `path`."""
     reader = ODSReader.new()
     table = reader.tables[0]
     for element in list(table):
@@ -177,6 +183,13 @@ def ods_with_sheet(path, table_xml, styles_xml=""):
         table.append(element)
     for element in _fragment(styles_xml):
         reader._catalog.automatic_styles().append(element)
+    for element in _fragment(spreadsheet_xml):
+        if element.tag in _BEFORE_THE_SHEETS:
+            table.addprevious(element)
+        else:
+            table.getparent().append(element)
+    for key, value in table_attrs.items():
+        table.set(qn(key.replace("_", ":", 1).replace("_", "-")), value)
     reader.save(path)
     return path
 

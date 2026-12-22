@@ -345,12 +345,11 @@ class Sheet:
         Any merge intersecting a removed row (master, covered, or entirely
         on another row but spanning through it) is undone first (see
         `unmerge`) rather than left with a now-wrong span - there's no
-        general way to "shrink" a span instead. Formula references
-        elsewhere in the document that point at this sheet (this sheet's
-        own formulas, and any other sheet's formula explicitly qualified
-        with this sheet's name) are shifted in a single pass so they keep
-        pointing at the same cells - see `_remap_formula_references`
-        for what that does and doesn't cover. Raises `IndexError` if any
+        general way to "shrink" a span instead. What points at this sheet's
+        cells, anywhere in the document, is rewritten in a single pass so
+        that it still does: formulas, charts, names, filters, validations,
+        conditional formats, pivot tables, print ranges (see
+        `_References.follow`). Raises `IndexError` if any
         index is out of range (nothing is removed in that case)."""
         _StructureEdits(self).delete_rows(rows)
 
@@ -359,10 +358,10 @@ class Sheet:
         its right left by one (`sheet.size` shrinks accordingly).
 
         Any merge intersecting `col` is undone first, same as
-        `delete_row`; formula references elsewhere in the document are
-        adjusted the same way too - see `_remap_formula_references`. The
+        `delete_row`; what points at this sheet's cells elsewhere in the
+        document is adjusted the same way too. The
         rows the file holds below the grid lose the column too (see
-        `_delete_cells_past_grid`).
+        `_Growth.delete_cells_past_grid`).
         """
         _StructureEdits(self).delete_column(col)
 
@@ -382,8 +381,9 @@ class Sheet:
         - formula references anywhere in the document that point at this
           sheet (its own formulas, and other sheets' formulas qualified
           with its name) move with the cells they point at - a range that
-          straddles the insertion point stretches, see
-          `_remap_formula_references`;
+          straddles the insertion point stretches; so do charts, names,
+          filters, validations, conditional formats, pivot tables and print
+          ranges (see `_References.follow`);
         - a merged range straddling the insertion point grows to include
           the new rows rather than being undone;
         - what the file holds below the grid - a chart or a shape anchored

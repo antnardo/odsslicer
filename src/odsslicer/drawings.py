@@ -9,19 +9,17 @@ redraw it, and in the cell a drawing anchored to a cell ends in,
 them and rewrote them, alongside everything else it did, until 1.0's audit;
 `_Drawings` does only that, over the package, and keeps the one cache it
 needs: the elements of `content.xml` recording an address, looked for once.
-Remapping and renaming were two copies of one loop; they are one now,
-`_rewrite`, told what to do with an address.
+What an edit does to an address is the edit's own business (`edits`).
 
 Nothing here is public (`__all__` is empty): `ODSReader` holds `_Drawings`,
 and `references` has it follow an edit.
 """
 
-from collections.abc import Callable
 from typing import cast
 
 from lxml import etree
 
-from odsslicer.formulas import _Remap, _remap_range_list, _rename_range_list
+from odsslicer.edits import _Edit
 from odsslicer.package import _Package, _root_of
 from odsslicer.xmltree import qn
 
@@ -126,40 +124,28 @@ class _Drawings:
                 charts.append((name, parts[name]))
         return charts
 
-    def remap(self, target_sheet: str, remap: _Remap) -> None:
-        """After a structural edit of `target_sheet`, have what drawings hold
-        of its cells follow them, as LibreOffice has them follow (issue #15):
-        a chart's ranges - in its own content, and listed again on its
-        `<draw:object>` - and the cell a drawing anchored to a cell ends in.
-        They used to stay as they were: a row inserted in a chart's data
-        left the last day out of it, and the chart shrank by a row.
+    def follow(self, edit: _Edit) -> None:
+        """Have what the drawings hold of the cells follow `edit`, as
+        LibreOffice has them follow (issue #15): a chart's ranges - in its
+        own content, and listed again on its `<draw:object>` - and the cell a
+        drawing anchored to a cell ends in. They used to stay as they were: a
+        row inserted in a chart's data left the last day out of it, and the
+        chart shrank by a row.
 
-        Deleted, the end keeps its address - the cell taking its place - as
-        LibreOffice keeps it: that of a range's first cell."""
-        self._rewrite(
-            end=lambda ends: _remap_range_list(ends, target_sheet, remap, "start"),
-            ranges=lambda ranges: _remap_range_list(ranges, target_sheet, remap),
-        )
-
-    def rename(self, old_name: str, new_name: str) -> None:
-        """`remap`'s counterpart for a sheet renamed."""
-
-        def rename(ranges: str) -> str:
-            return _rename_range_list(ranges, old_name, new_name)
-
-        self._rewrite(end=rename, ranges=rename)
-
-    def _rewrite(self, *, end: "Callable[[str], str]", ranges: "Callable[[str], str]") -> None:
-        """Rewrite every address the drawings hold: the cell a drawing ends
-        in through `end`, a list of ranges through `ranges`."""
+        A range deleted whole keeps its address, a chart having no #REF! to
+        show. The end cell, deleted, does too - the cell taking its place -
+        as LibreOffice keeps it."""
         ended, objects = self._elements()
         for tag in ended:
-            tag.set(_END_CELL_ADDRESS, end(cast(str, tag.attrib[_END_CELL_ADDRESS])))
+            tag.set(
+                _END_CELL_ADDRESS, edit.addresses(cast(str, tag.attrib[_END_CELL_ADDRESS]), collapse=True)
+            )
         for tag in objects:
             if _NOTIFY_ON_UPDATE in tag.attrib:
-                tag.set(_NOTIFY_ON_UPDATE, ranges(cast(str, tag.attrib[_NOTIFY_ON_UPDATE])))
+                ranges = cast(str, tag.attrib[_NOTIFY_ON_UPDATE])
+                tag.set(_NOTIFY_ON_UPDATE, edit.addresses(ranges, keep_gone=True))
         for name, chart in self.charts():
             self._package.touch(name)
             for attr in _CHART_RANGE_ATTRS:
                 for element in _carrying(chart, attr):
-                    element.set(attr, ranges(cast(str, element.get(attr))))
+                    element.set(attr, edit.addresses(cast(str, element.get(attr)), keep_gone=True))

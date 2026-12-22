@@ -46,7 +46,7 @@ sheet = table.sheet("Sheet1")
    - [Reading a formula back in ordinary syntax](#reading-a-formula-back-in-ordinary-syntax)
    - [Filling a formula across a range](#filling-a-formula-across-a-range)
    - [Formula templates with `{r}`/`{c}`](#formula-templates-with-rc)
-   - [Formula references follow structural edits](#formula-references-follow-structural-edits)
+   - [References follow structural edits](#references-follow-structural-edits)
 6. [Pivot tables](#6-pivot-tables)
 7. [Recalculating with LibreOffice](#7-recalculating-with-libreoffice)
    - [Running LibreOffice yourself](#running-libreoffice-yourself)
@@ -544,12 +544,16 @@ table.delete_sheet("Data")
 - `rename_sheet` also rewrites any formula elsewhere in the document that references the
   sheet by name — `OldName.A1` becomes `NewName.A1` (quoted, `'New Name'.A1`, if needed).
   An unqualified reference within the renamed sheet's own formulas (`.A1`, meaning "this
-  sheet") needs no rewrite. Raises `KeyError` for an unknown `old_name`, `ValueError` for an
+  sheet") needs no rewrite. Charts, names, filters, validations, conditional formats, pivot
+  tables and print ranges follow as well. Raises `KeyError` for an unknown `old_name`, `ValueError` for an
   empty `new_name` or one already in use.
 - `move_sheet(name, index)` raises `KeyError` for an unknown name, `ValueError` if `index`
   is out of range.
 - `delete_sheet` raises `KeyError` for an unknown name and `ValueError` for the document's
-  last remaining sheet (an ODF spreadsheet needs at least one).
+  last remaining sheet (an ODF spreadsheet needs at least one). What was laid on the sheet goes
+  with it — its filters, the pivot tables showing there. A formula or a name reading it from
+  elsewhere is left as it is: a spreadsheet shows an error there, until a sheet of that name is
+  added again, which is how to replace a sheet.
 
 ---
 
@@ -567,8 +571,8 @@ sheet.insert_columns(1, 3)
 
 It behaves like a spreadsheet's "insert rows above" / "insert columns before":
 
-- **Formula references follow the cells**, anywhere in the document — see [Formula references
-  follow structural edits](#formula-references-follow-structural-edits). A range straddling
+- **Formula references follow the cells**, anywhere in the document — see [References
+  follow structural edits](#references-follow-structural-edits). A range straddling
   the insertion point stretches (`SUM(A2:A10)` with rows inserted before row 5 becomes
   `SUM(A2:A12)`); a range starting at or below the insertion point moves whole.
 - **A merge straddling the insertion point grows** to include the new rows/columns; merges
@@ -607,8 +611,8 @@ big documents. `delete_rows` validates every index before removing anything (ato
 
 Any merge intersecting the removed row/column is undone first (see [Merged
 cells](#merged-cells)) rather than left with a now-wrong span. Raise `IndexError` for an
-out-of-range index. Formula references throughout the document are adjusted — see [Formula
-references follow structural edits](#formula-references-follow-structural-edits).
+out-of-range index. Formula references throughout the document are adjusted — see [References
+follow structural edits](#references-follow-structural-edits).
 
 ### Copying cells and ranges
 
@@ -771,7 +775,7 @@ Only what you write is expanded: a formula read from the file keeps its braces, 
 inline array, when an edit rewrites its references — structural edits, `copy`, `sort`,
 `fill_formula`, `rename_sheet`.
 
-### Formula references follow structural edits
+### References follow structural edits
 
 Several operations rewrite formulas so they keep pointing at the same cells:
 
@@ -807,10 +811,35 @@ sheet (`$Sheet2.A1`, what clicking a cell of another sheet gives), a name starti
 accented letter, unquoted (`Élèves.A1`), and a range whose end, with no sheet name of its own,
 is on its start's sheet (`$Sheet2.A1:.A5`).
 
-Charts follow the same edits, as LibreOffice has them follow: their ranges stretch, shrink
-and move with the rows and columns, a range deleted whole keeping its address — a chart has
-no `#REF!` to show — and the cell a chart's frame ends in, from which LibreOffice sizes it
-on open, moves too. A renamed sheet is renamed in them.
+A whole column or row (`$Data.C:.C`) follows too, and a range that runs to the last row of the
+sheet still does after an insertion. A range over several sheets (`$Jan.A1:$Mar.B9`) is left as
+it is: it is one rectangle for all of them, which the edit of one sheet cannot move.
+
+What holds ranges outside the cells follows the same edits, `rename_sheet` included:
+
+| What | Deleted whole |
+| --- | --- |
+| charts: their ranges, and the cell their frame ends in | keep their address |
+| named ranges and expressions | `#REF!` |
+| conditional formats, and the cells their conditions name | removed |
+| validations: the cells their conditions name | `#REF!` in the condition |
+| filters, sorts and subtotals (database ranges) | removed |
+| pivot tables: their source, and where their result is | keep a row or a column |
+| print ranges, scenarios | keep a row or a column |
+| label ranges, consolidations, sparklines | removed |
+| form controls bound to cells | unbound |
+
+- A filter, a sort or subtotals stay on their columns when one is inserted or deleted among
+  them; a criterion on a deleted column goes with it.
+- A relative reference in a **name** (`[.B6]`) is an offset from the cell using the name, and
+  does not move.
+- Conditions count their relative references from the first cell they apply to. When it is
+  deleted, the others keep the condition they had, where LibreOffice turns it into `#REF!`.
+- Inserted cells are blank: rows inserted inside a conditional format's range are in it, but have
+  no validation until you give them one.
+
+Other operations:
+
 - `copy`, `sort`, `fill_formula`: relative references shift by the displacement; `$`-anchored
   ones stay put.
 
@@ -1508,10 +1537,9 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   `NumberFormat` renders numbers with a fixed `.`/`,` convention: it doesn't read the
   format's own `number:language`/`number:country`, so a number's separators may differ from
   the rest of the document. Real applications recompute display text on open.
-- **Structural edits rewrite formulas and charts only.** Inserting or deleting rows/columns,
-  or renaming a sheet, has formulas and charts follow the cells — a chart's ranges, and the
-  cell its frame ends in — but leaves pivot-table source ranges, named ranges, and
-  conditional-format or validation ranges as they were.
+- **A range over several sheets does not follow structural edits** (`$Jan.A1:$Mar.B9`), nor do
+  the arrows LibreOffice's Detective draws. Everything else that names cells does — see
+  [References follow structural edits](#references-follow-structural-edits).
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
 - **Not covered:** data validation / drop-down lists, autofilters, frozen panes, sheet-level

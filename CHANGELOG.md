@@ -7,6 +7,35 @@ version (until 1.0, the API could change between minor versions).
 
 ## [Unreleased]
 
+### Added
+
+- **Everything that names cells follows a structural edit**, where only formulas and charts did:
+  inserting or deleting rows and columns, and renaming a sheet, now rewrite named ranges and
+  expressions, conditional formats, validations, database ranges with their filters, sorts and
+  subtotals - column numbers included -, pivot tables, print ranges, and scenarios, label ranges,
+  consolidations, sparklines and form controls. The same edits were made by LibreOffice and
+  compared; DOCS.md, "References follow structural edits", says what becomes of a range deleted
+  whole.
+
+### Changed
+
+- **`delete_sheet` removes what was laid on the sheet**: its filters and other database ranges,
+  the pivot tables showing there, the validations no other sheet uses. They stayed in the file,
+  pointing at a sheet that was gone. What reads the sheet from elsewhere is still left as it is.
+- A range over several sheets (`$Jan.A1:$Mar.B9`) is left alone by a structural edit: one of its
+  ends used to move without the other.
+
+### Fixed
+
+- **References to whole columns and rows follow**: `$Data.C:.C`, as LibreOffice writes `Data.C:C`,
+  kept its letter when a column was inserted before it, and `fill_formula` did not shift it.
+- **A chart of a sheet whose name holds a space follows**: its ranges were cut at the space, and
+  stayed as they were.
+- **A range to the last row stays within the sheet**: inserting a row turned `C1:C1048576` into
+  `C1:C1048577`, which no spreadsheet reads.
+- **Text in brackets inside a string is no reference**: an edit rewrote the `[.A5]` of
+  `="[.A5]"`.
+
 ## [1.0.2] — 2026-11-14
 
 ### Fixed

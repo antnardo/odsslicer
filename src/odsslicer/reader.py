@@ -12,8 +12,10 @@ which knows one thing:
   that hold them, and making new ones;
 - `drawings._Drawings`, the charts and shapes, and the cell addresses they
   hold;
-- `references._References`, made for an edit: the formulas and drawings of
-  the whole document following the cells.
+- `ranges._Ranges`, the ranges declared outside the cells: names, filters,
+  validations...
+- `references._References`, made for an edit: the formulas, drawings and
+  ranges of the whole document following the cells.
 
 The package's parts stay readable here as they were (`reader.data`,
 `reader.styles_data`...), the escape hatches DOCS.md documents.
@@ -27,9 +29,11 @@ from lxml import etree
 
 from odsslicer.catalog import _StyleCatalog
 from odsslicer.drawings import _Drawings
+from odsslicer.edits import _SheetRenamed
 from odsslicer.libreoffice import _recalculate_file
 from odsslicer.package import _Package
 from odsslicer.properties import DocumentProperties
+from odsslicer.ranges import _Ranges
 from odsslicer.references import _References
 from odsslicer.sheet import Sheet
 from odsslicer.xmltree import (
@@ -67,6 +71,7 @@ class ODSReader:
         self._package = _Package(self.file)
         self._catalog = _StyleCatalog(self._package)
         self._drawings = _Drawings(self._package)
+        self._ranges = _Ranges(self._package, self._spreadsheet)
         # the sheets are the tables directly under office:spreadsheet: one
         # held in a cell's frame is no sheet, and LibreOffice shows none for it
         spreadsheet = self._spreadsheet()
@@ -321,7 +326,12 @@ class ODSReader:
         document's last remaining sheet (an ODF spreadsheet needs at least
         one). Any `Sheet`/`Cell` object obtained before the call that
         pointed into this sheet is now backed by a detached XML element,
-        which save() no longer writes - stop using it."""
+        which save() no longer writes - stop using it.
+
+        What was laid on the sheet goes with it: its filters, the pivot
+        tables showing there. A formula, a name or a chart reading it from
+        elsewhere is left as it is: LibreOffice shows an error, until a
+        sheet of that name is added again."""
         if name not in self.sheets_names:
             raise KeyError(f"No sheet named {name}")
         if len(self.sheets_names) <= 1:
@@ -331,6 +341,7 @@ class ODSReader:
         del self.tables[idx]
         del self.sheets_names[idx]
         del self._sheets[name]
+        self._ranges.drop_sheet(name)
 
     def rename_sheet(self, old_name: str, new_name: str) -> None:
         """Rename sheet `old_name` to `new_name`.
@@ -341,6 +352,8 @@ class ODSReader:
         `new_name` needs it. An unqualified reference within the renamed
         sheet's own formulas (`.A1`, meaning "this sheet") needs no
         rewrite - it already means the same thing regardless of the name.
+        Charts, names, filters, validations, conditional formats, pivot
+        tables and print ranges naming it follow too.
 
         Raises `KeyError` for an unknown `old_name`, and `ValueError`
         for an empty `new_name` or one already used by another sheet."""
@@ -359,7 +372,7 @@ class ODSReader:
         # a loaded sheet reads its name on its element, renamed above
         self._sheets[new_name] = self._sheets.pop(old_name, None)
 
-        references.rename(old_name, new_name)
+        references.follow(_SheetRenamed(old_name, new_name))
 
     def move_sheet(self, name: str, index: int) -> None:
         """Move sheet `name` to position `index` (0-based) among the

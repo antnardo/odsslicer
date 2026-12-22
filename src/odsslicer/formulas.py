@@ -1,8 +1,7 @@
 """Formulas as text: translated between the ordinary syntax a user writes
 (`=SUM(A1:B3, Sheet2.C1)`) and ODF's (`of:=SUM([.A1:.B3]; [Sheet2.C1])`),
-their references shifted by a fill or a copy, remapped after rows or
-columns are inserted or deleted, renamed after a sheet is, and `{r}`/`{c}`
-templates expanded per cell.
+their references found and taken apart, shifted by a fill or a copy, and
+`{r}`/`{c}` templates expanded per cell.
 
 Regular expressions over the formula, not a parser of OpenFormula: what
 odsslicer rewrites is references, and a reference is a bracketed
@@ -18,17 +17,18 @@ translation does not cover. A template's placeholder is evaluated as a
 Python expression restricted to arithmetic on `r` and `c`, checked node by
 node before it runs.
 
-A structural edit and a renaming reach every formula of the document:
-`references` applies these functions to them, and `drawings` to the ranges
-charts and shapes hold (`_remap_range_list`). Nothing here is public
+A structural edit and a renaming reach every formula of the document, and
+every range written elsewhere in it: what they do to a reference is `edits`',
+on the addresses read here (`_Address`). Nothing here is public
 (`__all__` is empty): its API is `Cell.formula`, `Cell.formula_friendly`
 and `Cell.fill_formula`, and the edits that keep formulas pointing at their
 cells."""
 
 import ast
-import bisect
+import functools
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from odsslicer.addresses import string_address, string_to_col
 
@@ -128,52 +128,126 @@ def _translate_odf_formula_to_friendly(body: str) -> str:
     return "".join(parts)
 
 
-_ODF_CELL_ADDRESS_RE = re.compile(r"^(\$?)([A-Za-z]+)(\$?)([0-9]+)$")
 _SHEET_QUALIFIED_RE = re.compile(rf"^(?:(?P<sheet>{_SHEET_NAME})\.)?(?P<addr>.+)$")
+_ADDRESS_RE = re.compile(
+    rf"(?:(?P<sheet>{_SHEET_NAME})?(?P<dot>\.))?"
+    r"(?:(?P<column_lock>\$?)(?P<column>[A-Za-z]{1,3}))?"
+    r"(?:(?P<row_lock>\$?)(?P<row>[0-9]+))?"
+)
 
 
-def _shift_cell_address(addr: str, drow: int, dcol: int) -> str:
-    """Shift a single ODF cell address (e.g. `.A1`, `.$A$1`, or `A1`/`$A$1`
-    without the leading dot) by `(drow, dcol)`, honoring `$` locks on each
-    axis independently - the way a spreadsheet's fill handle adjusts
-    relative references when a formula is copied. Anything that isn't a
-    plain cell address (e.g. a named range) is returned untouched. Raises
-    `ValueError` if the shifted position would fall off the sheet.
-    """
-    dotted = addr.startswith(".")
-    body = addr[1:] if dotted else addr
-    m = _ODF_CELL_ADDRESS_RE.match(body)
-    if m is None:
-        return addr
-    col_abs, col_letters, row_abs, row_digits = m.groups()
-    col = string_to_col(col_letters)
-    row = int(row_digits) - 1
-    if not col_abs:
-        col += dcol
-    if not row_abs:
-        row += drow
-    if row < 0 or col < 0:
-        raise ValueError(f"shifting {addr!r} by (row={drow}, col={dcol}) would move it off the sheet")
-    new_letters = string_address(0, col)[:-1]
-    shifted = f"{col_abs}{new_letters}{row_abs}{row + 1}"
-    return f".{shifted}" if dotted else shifted
+@dataclass(frozen=True, slots=True)
+class _Address:
+    """One cell address of an ODF reference, in its parts: `$Sheet2.A$1`,
+    `.A1`, `A1`, or half of a whole column or row, `.C` in `.C:.C`, whose
+    `row` - or `column` - is `None`. Rows and columns are 0-based; `sheet` is
+    as written, `$` and quotes included."""
+
+    sheet: "str | None"
+    dot: str
+    column_lock: str
+    column: "int | None"
+    row_lock: str
+    row: "int | None"
+
+    @classmethod
+    @functools.lru_cache(maxsize=4096)
+    def parse(cls, text: str) -> "_Address | None":
+        """The address `text` is, `None` if it is none: a name, `#REF!`, a
+        reference into another file. Cached: an edit reads every reference of
+        the document, and a column of formulas says the same ones."""
+        m = _ADDRESS_RE.fullmatch(text)
+        if m is None or (m["column"] is None and m["row"] is None):
+            return None
+        return cls(
+            sheet=m["sheet"],
+            dot=m["dot"] or "",
+            column_lock=m["column_lock"] or "",
+            column=string_to_col(m["column"].upper()) if m["column"] else None,
+            row_lock=m["row_lock"] or "",
+            row=int(m["row"]) - 1 if m["row"] else None,
+        )
+
+    @property
+    def text(self) -> str:
+        """The address as ODF writes it."""
+        column = "" if self.column is None else self.column_lock + string_address(0, self.column)[:-1]
+        row = "" if self.row is None else f"{self.row_lock}{self.row + 1}"
+        return f"{self.sheet or ''}{self.dot}{column}{row}"
+
+    @property
+    def sheet_name(self) -> "str | None":
+        """The name of the sheet it names, `None` if it names none."""
+        return _unquote_odf_sheet_name(self.sheet) if self.sheet else None
+
+    @property
+    def shape(self) -> "tuple[bool, bool]":
+        """Whether it says a row, and a column."""
+        return self.row is not None, self.column is not None
+
+    def index(self, axis: int) -> "int | None":
+        """Its row for `axis` 0, its column for 1."""
+        return self.column if axis else self.row
+
+    def locked(self, axis: int) -> bool:
+        """Whether a `$` locks its row (`axis` 0) or its column."""
+        return bool(self.column_lock if axis else self.row_lock)
+
+    def at(self, axis: int, index: int) -> "_Address":
+        """The same address at row (`axis` 0) or column `index`."""
+        column, row = (index, self.row) if axis else (self.column, index)
+        # not `dataclasses.replace`, five times slower: once per reference moved
+        return _Address(self.sheet, self.dot, self.column_lock, column, self.row_lock, row)
+
+
+# a string literal, which is skipped, or a bracketed reference. In one
+# pattern, read left to right: splitting on the quotes first would cut
+# through a sheet name holding one, `['12" pipes'.A1]`
+_STRING_OR_BRACKET_RE = re.compile(r'"(?:[^"]|"")*"|\[([^\[\]]*)\]')
+
+
+def _sub_references(formula: str, rewrite: Callable[[str], str]) -> str:
+    """`formula` with the content of every bracketed reference put through
+    `rewrite`, what a string literal holds left as it is."""
+
+    def replaced(m: re.Match[str]) -> str:
+        return m.group(0) if m.group(1) is None else f"[{rewrite(m.group(1))}]"
+
+    return _STRING_OR_BRACKET_RE.sub(replaced, formula)
+
+
+# one item of a list separated by spaces, which a quoted sheet name may hold
+_ADDRESS_LIST_ITEM_RE = re.compile(r"(?:'(?:[^']|'')*'|[^\s'])+")
+
+
+def _split_addresses(ranges: str) -> "list[str]":
+    """The ranges of a list as charts, filters and print ranges hold them,
+    separated by spaces: `Report.A5:Report.A11 'My sheet'.B4`."""
+    return _ADDRESS_LIST_ITEM_RE.findall(ranges)
 
 
 def _shift_odf_reference(inner: str, drow: int, dcol: int) -> str:
-    """Shift the address part(s) of one bracket's content (`.A1`, `.A1:.B3`,
-    `Sheet2.A1`, `Sheet2.A1:.B3`), leaving any sheet-name prefix untouched."""
+    """Shift the address or addresses of one bracket's content (`.A1`,
+    `.A1:.B3`, `Sheet2.A1`, `.C:.C`) by `(drow, dcol)`, honoring `$` locks on
+    each axis independently - the way a spreadsheet's fill handle adjusts
+    relative references when a formula is copied. Anything that isn't a
+    plain cell address (e.g. a named range) is returned untouched. Raises
+    `ValueError` if the shifted position would fall off the sheet."""
 
     def shift_one(part: str) -> str:
-        m = _SHEET_QUALIFIED_RE.match(part)
-        assert m is not None  # the pattern matches any non-empty reference part
-        sheet, addr = m.group("sheet"), m.group("addr")
-        shifted_addr = _shift_cell_address(addr, drow, dcol)
-        return f"{sheet}.{shifted_addr}" if sheet else shifted_addr
+        address = _Address.parse(part)
+        if address is None:
+            return part
+        for axis, distance in enumerate((drow, dcol)):
+            index = address.index(axis)
+            if index is None or address.locked(axis):
+                continue
+            if index + distance < 0:
+                raise ValueError(f"shifting {part!r} by (row={drow}, col={dcol}) would move it off the sheet")
+            address = address.at(axis, index + distance)
+        return address.text
 
-    if ":" in inner:
-        start, end = inner.split(":", 1)
-        return f"{shift_one(start)}:{shift_one(end)}"
-    return shift_one(inner)
+    return ":".join(shift_one(part) for part in inner.split(":", 1))
 
 
 def _shift_odf_formula(formula: str, drow: int, dcol: int) -> str:
@@ -181,7 +255,7 @@ def _shift_odf_formula(formula: str, drow: int, dcol: int) -> str:
     `Cell.formula`) by `(drow, dcol)`. Used by `Cell.fill_formula` to
     replicate a formula across a range the way a spreadsheet's fill handle
     does."""
-    return _ODF_BRACKET_RE.sub(lambda m: f"[{_shift_odf_reference(m.group(1), drow, dcol)}]", formula)
+    return _sub_references(formula, lambda inner: _shift_odf_reference(inner, drow, dcol))
 
 
 def _unquote_odf_sheet_name(raw: str) -> str:
@@ -194,161 +268,6 @@ def _unquote_odf_sheet_name(raw: str) -> str:
     return raw
 
 
-# How a structural edit moves a referenced cell: `(row, col, edge)` -> its
-# new `(row, col)` (0-based), or `None` for a cell deleted with its row or
-# column. `edge` tells a single reference (`None`) from a range's first cell
-# ("start") or last ("end"): a range whose first or last row is deleted
-# keeps the rows left of it, as in a spreadsheet.
-_Remap = Callable[[int, int, "str | None"], "tuple[int, int] | None"]
-
-
-def _deletion_remap(
-    deleted_rows: "list[int] | None" = None,
-    deleted_cols: "list[int] | None" = None,
-) -> _Remap:
-    """The rule for the (sorted) `deleted_rows` (or `deleted_cols`) having
-    been physically removed: an index moves back by the number of removed
-    positions before it. A deleted cell is gone, unless it ends a range:
-    its first cell becomes the next one left, its last the previous one.
-    Leaving a deleted index unchanged, as this did, pointed the reference
-    at the cell that took its place - a range losing its last row took in
-    the row after it, a total just below for one (issue #12)."""
-
-    def moved(index: int, deleted: "list[int] | None", edge: "str | None") -> "int | None":
-        if not deleted:
-            return index
-        before = bisect.bisect_left(deleted, index)
-        if before < len(deleted) and deleted[before] == index:
-            if edge is None:
-                return None
-            return index - before - (1 if edge == "end" else 0)
-        return index - before
-
-    def remap(row: int, col: int, edge: "str | None" = None) -> "tuple[int, int] | None":
-        new_row, new_col = moved(row, deleted_rows, edge), moved(col, deleted_cols, edge)
-        if new_row is None or new_col is None:
-            return None
-        return new_row, new_col
-
-    return remap
-
-
-def _insertion_remap(
-    at_row: "int | None" = None,
-    at_col: "int | None" = None,
-    count: int = 1,
-) -> _Remap:
-    """The rule for `count` rows (or columns) inserted before index `at_row`
-    (or `at_col`): every index at or past the insertion point moves forward
-    by `count`.
-
-    Applied to each end of a range independently, this reproduces what a
-    spreadsheet does with ranges too: inserting strictly inside `A2:A10`
-    stretches it (only the end moves), inserting at or above its first row
-    moves it whole, inserting just below its last row leaves it alone."""
-
-    # `_edge` only to be a `_Remap`: an insertion deletes no cell, so where a
-    # range ends never changes where it goes
-    def remap(row: int, col: int, _edge: "str | None" = None) -> "tuple[int, int] | None":
-        if at_row is not None and row >= at_row:
-            row += count
-        if at_col is not None and col >= at_col:
-            col += count
-        return row, col
-
-    return remap
-
-
-def _remap_reference(
-    reference: str,
-    target_sheet: str,
-    containing_sheet: "str | None",
-    remap: _Remap,
-    edge: "str | None" = None,
-) -> "str | None":
-    """One reference - `.A1`, `Sheet2.$A$1`, or a range, `.A1:.B3` - through
-    `remap`, keeping its `$` locks, dots and sheet names; `None` if what it
-    pointed at was deleted whole, a single cell or every row or column of a
-    range. Only an address resolving to `target_sheet` moves - explicitly
-    sheet-qualified, or bare when `containing_sheet` is `target_sheet`, or
-    a range's end on its start's sheet - and anything that isn't a plain
-    cell address is left as it is. Meant for structural edits, where the
-    referenced cell itself moves: unlike `_shift_cell_address`'s fill/copy
-    semantics, a `$` lock is irrelevant. `edge` is a single reference's
-    when it stands for one: a drawing's last cell."""
-    parts = reference.split(":", 1)
-    edges: list[str | None] = [edge] if len(parts) == 1 else ["start", "end"]
-    rewritten: list[str] = []
-    before: list[tuple[int, int]] = []
-    after: list[tuple[int, int]] = []
-    effective_sheet = containing_sheet
-    for part, edge in zip(parts, edges, strict=True):
-        m = _SHEET_QUALIFIED_RE.match(part)
-        assert m is not None  # the pattern matches any non-empty reference part
-        ref_sheet, addr = m.group("sheet"), m.group("addr")
-        # a range's end with no sheet name is on its start's sheet, as
-        # LibreOffice writes one on another sheet: `[$Data.A1:.A5]`
-        if ref_sheet:
-            effective_sheet = _unquote_odf_sheet_name(ref_sheet)
-        dotted = addr.startswith(".")
-        cell = _ODF_CELL_ADDRESS_RE.match(addr[1:] if dotted else addr)
-        if effective_sheet != target_sheet or cell is None:
-            rewritten.append(part)
-            continue
-        col_abs, col_letters, row_abs, row_digits = cell.groups()
-        position = (int(row_digits) - 1, string_to_col(col_letters))
-        new = remap(*position, edge)
-        if new is None:
-            return None
-        before.append(position)
-        after.append(new)
-        text = f"{col_abs}{string_address(0, new[1])[:-1]}{row_abs}{new[0] + 1}"
-        text = f".{text}" if dotted else text
-        rewritten.append(f"{ref_sheet}.{text}" if ref_sheet else text)
-    ordered = len(before) == 2 and before[0][0] <= before[1][0] and before[0][1] <= before[1][1]
-    if ordered and (after[0][0] > after[1][0] or after[0][1] > after[1][1]):
-        return None  # every row, or every column, of the range deleted
-    return ":".join(rewritten)
-
-
-def _remap_range_list(ranges: str, target_sheet: str, remap: _Remap, edge: "str | None" = None) -> str:
-    """A list of cell ranges as charts and drawings hold them - separated by
-    spaces, each sheet-qualified: `Report.A5:Report.A11 Report.B4:Report.B4`
-    - through `remap` (see `_remap_reference`), as LibreOffice has a chart's
-    ranges follow a structural edit (issue #15): a range shrinks with the
-    rows or columns it loses, and one deleted whole keeps its address, a
-    chart having no #REF! to show."""
-    return " ".join(
-        _remap_reference(item, target_sheet, None, remap, edge) or item for item in ranges.split()
-    )
-
-
-def _rename_range_list(ranges: str, old_name: str, new_name: str) -> str:
-    """`_remap_range_list`'s counterpart for a sheet renamed."""
-    return " ".join(_rename_odf_reference_sheet(item, old_name, new_name) for item in ranges.split())
-
-
-def _remap_odf_formula_references(
-    formula: str,
-    target_sheet: str,
-    containing_sheet: str,
-    remap: _Remap,
-) -> str:
-    """Rewrite, through `remap` (see `_remap_reference`), every reference in
-    an already ODF-syntax formula that resolves to `target_sheet`;
-    references into any other sheet are left as they are. Used by
-    `Sheet.delete_rows`/`insert_rows` and their column equivalents to keep
-    formulas, in this sheet or any other, pointing at the same cells they
-    did before the structural edit. A reference to what was deleted becomes
-    `[#REF!]`, as LibreOffice writes it."""
-
-    def remap_bracket(inner: str) -> str:
-        remapped = _remap_reference(inner, target_sheet, containing_sheet, remap)
-        return "#REF!" if remapped is None else remapped
-
-    return _ODF_BRACKET_RE.sub(lambda m: f"[{remap_bracket(m.group(1))}]", formula)
-
-
 _SIMPLE_SHEET_NAME_RE = re.compile(r"^[^\W\d]\w*$")
 
 
@@ -359,38 +278,6 @@ def _quote_odf_sheet_name(name: str) -> str:
     if _SIMPLE_SHEET_NAME_RE.match(name):
         return name
     return "'" + name.replace("'", "''") + "'"
-
-
-def _rename_odf_reference_sheet(inner: str, old_name: str, new_name: str) -> str:
-    """Rewrite the sheet-name portion of one bracket's content for a
-    sheet rename - only a reference *explicitly* qualified with
-    `old_name` is touched; a bare reference (`.A1`, no sheet prefix)
-    means "this same sheet" regardless of what it's named, so it's
-    already correct and left alone."""
-
-    def rename_one(part: str) -> str:
-        m = _SHEET_QUALIFIED_RE.match(part)
-        assert m is not None  # the pattern matches any non-empty reference part
-        ref_sheet, addr = m.group("sheet"), m.group("addr")
-        if ref_sheet is None or _unquote_odf_sheet_name(ref_sheet) != old_name:
-            return part
-        absolute = "$" if ref_sheet.startswith("$") else ""  # stays absolute
-        return f"{absolute}{_quote_odf_sheet_name(new_name)}.{addr}"
-
-    if ":" in inner:
-        start, end = inner.split(":", 1)
-        return f"{rename_one(start)}:{rename_one(end)}"
-    return rename_one(inner)
-
-
-def _rename_odf_formula_sheet(formula: str, old_name: str, new_name: str) -> str:
-    """Rewrite every explicitly-qualified reference to `old_name` in an
-    already ODF-syntax formula to `new_name` instead - used by
-    `ODSReader.rename_sheet` to keep cross-sheet formulas (in any sheet)
-    pointing at the renamed sheet."""
-    return _ODF_BRACKET_RE.sub(
-        lambda m: f"[{_rename_odf_reference_sheet(m.group(1), old_name, new_name)}]", formula
-    )
 
 
 # valid table:function values for a data pilot field with orientation="data"

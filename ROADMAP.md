@@ -175,24 +175,36 @@ groupement, et rendre les nombres à travers elle. Petit travail, la table et le
 résolution de locale existent déjà. Gain réel surtout pour `.text` lu par odsslicer : un vrai
 tableur recalcule le texte affiché à l'ouverture.
 
-### 2. Faire suivre les autres plages à une édition de structure — mécanique, mais un inventaire
+### 2. Faire suivre les autres plages à une édition de structure — **fait** (2026-12-22)
 
-Le remappage existe déjà et sert aux formules (`_remap_formula_references`) et aux graphiques
-(`_remap_drawing_references`) : une plage de plus se branche dessus. Le travail n'est pas
-l'algorithme mais l'inventaire des endroits où ODF écrit une plage, et leurs syntaxes :
+`edits.py` porte l'édition (`_CellsMoved`, `_SheetRenamed`) : ce qu'elle fait d'une adresse, d'une
+liste de plages, d'une condition. `references` la remet aux formules, à `drawings` et à
+`ranges.py`, qui a une méthode par famille : noms, mises en forme conditionnelles
+(`calcext:conditional-format` et `style:map`, `styles.xml` compris), validations, plages de base
+de données, tableaux croisés, zones d'impression, et scénarios, étiquettes, consolidation,
+sparklines, contrôles de formulaire.
 
-- tableaux croisés : `table:source-cell-range`/`table:target-range-address` ;
-- plages nommées : `table:named-range` (`table:cell-range-address`, `table:base-cell-address`)
-  et `table:named-expression` (une expression entière, donc le remappage de formule) ;
-- mises en forme conditionnelles : `calcext:conditional-format` (`calcext:target-range-address`)
-  et les conditions des `style:map`, qui contiennent des références ;
-- validations : `table:content-validation` (`table:condition`, `table:base-cell-address`) ;
-- plages de base de données et filtres : `table:database-range` ;
-- zones d'impression : `table:print-ranges` sur `table:table`.
+Comportement comparé à LibreOffice 26.8 : la même édition faite par UNO et par odsslicer sur le
+même fichier, puis toutes les adresses confrontées. Les écarts sont voulus :
 
-Pièges : une liste de plages séparées par des espaces, les références 3D, et le fait qu'une
-plage entièrement supprimée devrait devenir invalide (le remappage de suppression ne modélise
-pas `#REF!`). Compter une journée avec les tests, par famille.
+- **Condition dont la cellule de base est supprimée** : réécrite depuis la cellule suivante, donc
+  inchangée pour les autres. LibreOffice écrit `#REF!`, et la règle meurt pour toute la plage.
+- **Mise en forme conditionnelle** : LibreOffice l'étend à une ligne insérée juste dessous ; pas
+  odsslicer, dont les lignes insérées sont vierges, sans style.
+- **Résultat d'un tableau croisé** : il suit ses cellules. LibreOffice laisse la définition en
+  place et l'actualisation écrit à côté.
+- **Numéros de colonne** d'un tri et de sous-totaux : renumérotés comme ceux d'un filtre ;
+  LibreOffice ne le fait pas, ou de travers.
+- **Référence à plusieurs feuilles** (`$Jan.A1:$Mar.B9`) : laissée telle quelle. LibreOffice
+  déplace un bout, l'étire ou la laisse, selon le cas et selon que c'est un nom ou une formule.
+- **Suppression d'une feuille** : formules, noms et source d'un tableau croisé restent, là où
+  LibreOffice écrit `#REF!`. Supprimer puis recréer une feuille du même nom est un usage réel, et
+  LibreOffice affiche une erreur à l'ouverture si elle manque. Ce qui était posé sur la feuille
+  part avec elle.
+- **Tri** : aucune plage ne bouge, dans LibreOffice non plus.
+
+Non couvert : les flèches du Détective (`table:detective`), rangées dans les
+cellules.
 
 ### 3. Texte enrichi partiel — une vraie fonctionnalité, pas un correctif
 

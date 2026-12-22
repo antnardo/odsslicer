@@ -5,7 +5,7 @@ the cells moving together.
 An edit reaches more than the grid: the merged ranges it cuts through
 (`merges`), what the file holds past the grid (`growth`), the column
 definitions (`columns`), a chart anchored in a deleted row, and every
-formula and drawing of the document (`references`). Each of those is
+formula, drawing and range of the document (`references`). Each of those is
 another module's; the order in which an edit asks them is this one's - the
 charts read before anything changes, merges undone or grown, elements
 unrolled before they are split, the references remapped once the grid is in
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from odsslicer.cell import Cell
 from odsslicer.columns import _delete_column_definition, _insert_column_definitions
-from odsslicer.formulas import _deletion_remap, _insertion_remap
+from odsslicer.edits import COLUMNS, ROWS, _CellsMoved
 from odsslicer.gridxml import (
     _COLUMNS_REPEATED,
     _cell_starting_at,
@@ -75,7 +75,7 @@ class _StructureEdits:
             self._delete_row(row)
         self._renumber_rows(targets[0])
         sheet.n_rows = len(sheet.rows)
-        self._references.remap(sheet.name, _deletion_remap(deleted_rows=targets))
+        self._references.follow(_CellsMoved(sheet.name, ROWS, deleted=tuple(targets)))
 
     def _unmerge_row(self, row: int) -> None:
         """Undo every merge intersecting `row` (master, covered, or entirely
@@ -153,7 +153,7 @@ class _StructureEdits:
 
         for m_row, m_col, span_rows, span_cols in straddling:
             self._merges.grow(m_row, m_col, span_rows + count, span_cols)
-        self._references.remap(sheet.name, _insertion_remap(at_row=row, count=count))
+        self._references.follow(_CellsMoved(sheet.name, ROWS, at=row, inserted=count))
 
     def _place_rows(self, row: int, row_tags: "list[etree._Element]") -> None:
         """Put `row_tags` in the file before logical row `row`, or below the
@@ -200,7 +200,7 @@ class _StructureEdits:
         _delete_column_definition(sheet.table, col)
         self._delete_column_cells(col)
         sheet.n_cols -= 1
-        self._references.remap(sheet.name, _deletion_remap(deleted_cols=[col]))
+        self._references.follow(_CellsMoved(sheet.name, COLUMNS, deleted=(col,)))
 
     def _unmerge_column(self, col: int) -> None:
         """Undo every merge intersecting column `col`, as `_unmerge_row`."""
@@ -255,7 +255,7 @@ class _StructureEdits:
 
         for m_row, m_col, span_rows, span_cols in straddling:
             self._merges.grow(m_row, m_col, span_rows, span_cols + count)
-        self._references.remap(sheet.name, _insertion_remap(at_col=col, count=count))
+        self._references.follow(_CellsMoved(sheet.name, COLUMNS, at=col, inserted=count))
 
     def _insert_cells(self, r: int, col: int, count: int) -> None:
         """Insert `count` blank cells before column `col` of row `r` - its
