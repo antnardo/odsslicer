@@ -141,6 +141,10 @@ des features.
 
 - ~~Validation de données / listes déroulantes~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Filtres automatiques~~ — fait le 2026-12-22, sans les critères (voir la relecture, point 4).
+- **Défaut, présent en 1.0.2 : `row_style(r).visible` et `column_style(c).visible` ne masquent rien.**
+  Ils écrivent et lisent `table:visibility` dans les propriétés du style, alors que l'attribut est sur
+  `<table:table-row>` et `<table:table-column>` : LibreOffice affiche la ligne « masquée », et une
+  ligne masquée par lui (ou par un filtre) se lit `True`. Constaté par UNO le 2026-12-22, pas corrigé.
 - Volets figés / vue scindée (config-items dans `settings.xml`).
 - ~~Protection au niveau de la feuille entière~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - Regroupement de lignes/colonnes (plan, `table:table-row-group`).
