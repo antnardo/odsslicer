@@ -209,13 +209,35 @@ même fichier, puis toutes les adresses confrontées. Les écarts sont voulus :
 Non couvert : les flèches du Détective (`table:detective`), rangées dans les
 cellules.
 
-### 3. Texte enrichi partiel — une vraie fonctionnalité, pas un correctif
+### 3. Texte enrichi partiel — conception (2026-12-22)
 
-`text:span` dans un `text:p`, plus `text:a` sur une portion. Il faut un modèle de « suites »
-(texte + style par portion), une API neuve (`cell.runs`), la création de styles de famille
-`text` (`style:family="text"`, nouvelle famille à gérer dans le fork de style), et décider ce
-que `.value`/`.text` font d'une cellule enrichie — aujourd'hui ils aplatissent. C'est le plus
-gros des quatre : conception d'API avant code.
+Mesuré sur 2 308 vrais fichiers (comptes seuls) : 576 portent du texte enrichi dans une cellule,
+presque toujours un `text:span` ou un `text:a` directement dans le `text:p`. Ce qu'ils règlent :
+taille, police, gras, italique, exposant et indice, soulignement, couleur, barré.
+
+**L'API** : `cell.runs`, liste de `TextRun`, enregistrement figé — un texte et ce qui le distingue du
+reste de la cellule.
+
+```python
+cell.runs = ["Total ", TextRun("net", bold=True), " en €"]
+cell.runs                # [TextRun("Total "), TextRun("net", bold=True), TextRun(" en €")]
+```
+
+- Champs : `text`, puis ceux de `CellStyle` sous les mêmes noms (`bold`, `italic`, `underline`,
+  `strikethrough`, `superscript`, `subscript`, `font_family`, `font_size`, `font_color`), et
+  `hyperlink`. `None` veut dire « comme la cellule », `False` « non, même si la cellule l'est ».
+- `.value` et `.text` ne changent pas : `"".join(run.text for run in cell.runs) == cell.text`, sauts de
+  ligne compris. Écrire `.value` remplace tout le texte et sa mise en forme, comme aujourd'hui.
+- Écrire `runs` fait de la cellule un texte, comme `.value = "..."` ; une liste vide la vide.
+- Une suite réécrite à l'identique garde son style d'origine, donc ce que `TextRun` ne sait pas dire
+  (ombre, langue) ; ce qui change perd ces réglages-là.
+- `Sheet.copy` et `Sheet.sort` emportent le texte enrichi et les liens, qu'ils effaçaient.
+
+**Écarté** : des vues modifiables (`cell.runs[1].bold = True`), qui demandent de suivre les éléments
+quand le texte change sous elles ; un balisage dans le texte (`"Total **net**"`), qui oblige à
+échapper et ne dit ni couleur ni taille ; un appel par positions (`cell.format(6, 9, bold=True)`),
+plus court pour un mot mais incapable de relire ; faire de `.value` un objet enrichi, exclu par la
+demande.
 
 ### 4. Les non-couverts — trois niveaux, et une marche commune
 
