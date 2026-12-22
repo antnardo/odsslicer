@@ -14,6 +14,7 @@ on demand, an embedded object's `content.xml` when asked for one) is decided
 by whoever asks.
 """
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
@@ -21,7 +22,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from lxml import etree
 
 from odsslicer.fileutils import _replacing
-from odsslicer.xmltree import parse, serialize
+from odsslicer.xmltree import children, new, parse, qn, serialize
 from odsslicer.xmlutils import _encrypted_parts
 
 __all__ = ["EncryptedDocumentError", "MalformedDocumentError"]
@@ -60,6 +61,9 @@ _BLANK_SETTINGS_XML = (
 )
 
 
+_MANIFEST = "META-INF/manifest.xml"
+
+
 class EncryptedDocumentError(ValueError):
     """The package is password-protected: its content is encrypted, and
     odsslicer reads none of it rather than read it as an empty document."""
@@ -80,6 +84,26 @@ def _parse_part(file: Path, name: str, markup: bytes) -> "etree._ElementTree":
         return parse(markup)
     except etree.XMLSyntaxError as exc:
         raise MalformedDocumentError(f"{file}: {name} is not well-formed XML ({exc})") from exc
+
+
+def _declaring(manifest: bytes, names: "Iterable[str]") -> bytes:
+    """`manifest`, the package's, listing the XML parts `names` too, which a
+    package must list to hold. As it is if there is none to add, or if it is
+    not one - see `_encrypted_parts`, which refuses no package over it."""
+    try:
+        tree = parse(manifest)
+    except etree.XMLSyntaxError:
+        return manifest
+    root = tree.getroot()
+    path = qn("manifest:full-path")
+    listed = {entry.get(path) for entry in children(root, "manifest:file-entry")}
+    missing = [name for name in names if name not in listed]
+    if not missing:
+        return manifest
+    for name in missing:
+        attrs = {"manifest:full-path": name, "manifest:media-type": "text/xml"}
+        root.append(new("manifest:file-entry", attrs))
+    return serialize(tree, manifest)
 
 
 def _root_of(element: etree._Element) -> etree._Element:
@@ -115,7 +139,7 @@ class _Package:
             # Before anything is parsed: an encrypted part parses as an
             # empty document, and a save would write it over the data -
             # see `_encrypted_parts`.
-            if "content.xml" in _encrypted_parts(read_optional("META-INF/manifest.xml", b"")):
+            if "content.xml" in _encrypted_parts(read_optional(_MANIFEST, b"")):
                 raise EncryptedDocumentError(
                     f"{file} is password-protected: odsslicer cannot decrypt it."
                     " Open it in LibreOffice and save it without a password to read it here."
@@ -276,7 +300,11 @@ class _Package:
         # `content.xml` is optional in ODF, see __init__) still has to be
         # written, or the in-memory edits to it would be dropped
         present = {item.filename for item, _ in entries}
-        entries += [(ZipInfo(name), data) for name, data in regenerated.items() if name not in present]
+        added = {name: data for name, data in regenerated.items() if name not in present}
+        entries = [
+            (item, _declaring(data, added) if item.filename == _MANIFEST else data) for item, data in entries
+        ]
+        entries += [(ZipInfo(name), data) for name, data in added.items()]
         with _replacing(path) as file, ZipFile(file, "w") as dst:
             for item, data in entries:
                 # the ODF spec requires `mimetype` to be the first entry and stored uncompressed

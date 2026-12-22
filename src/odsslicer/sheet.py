@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, SupportsIndex, cast
 
 from lxml import etree
 
-from odsslicer.addresses import _parse_address
+from odsslicer.addresses import _parse_address, string_address
 from odsslicer.cell import Cell
 from odsslicer.columns import _column_definition_at, _define_columns_to, _unrepeat_column_definition
 from odsslicer.constants import EMPTY_CELL
@@ -335,6 +335,32 @@ class Sheet:
             _AutoFilter(self).put_on(self._resolve_range(address))
         else:
             raise TypeError(f"sheet.autofilter must be a range address or None, got {type(address)!r}")
+
+    @property
+    def freeze_panes(self) -> "str | None":
+        """The first cell that scrolls: the rows above it and the columns
+        at its left stay on screen. `"B2"` freezes the first row and the first
+        column, `"A3"` the first two rows alone, `None` nothing. Writable the
+        same way, `"A1"` freezing nothing either. A window merely split, whose
+        parts all scroll, reads `None`.
+
+        Rows inserted or deleted leave the count of frozen ones as it is, as
+        in LibreOffice."""
+        if self.reader is None:
+            return None
+        frozen = self.reader._views.frozen(self.name)
+        return string_address(*frozen) if any(frozen) else None
+
+    @freeze_panes.setter
+    def freeze_panes(self, address: "str | None") -> None:
+        if self.reader is None:
+            raise RuntimeError(f"sheet {self.name!r} has no owning ODSReader and cannot be frozen")
+        if address is not None and not isinstance(address, str):
+            raise TypeError(f"sheet.freeze_panes must be a cell address or None, got {type(address)!r}")
+        row, last_row, col, last_col = self._resolve_range(address) if address is not None else (0, 0, 0, 0)
+        if (row, col) != (last_row, last_col):
+            raise ValueError(f"sheet.freeze_panes takes the address of one cell, got {address!r}")
+        self.reader._views.freeze(self.name, row, col)
 
     @property
     def protection(self) -> "SheetProtection | None":

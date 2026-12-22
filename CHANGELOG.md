@@ -24,6 +24,8 @@ version (until 1.0, the API could change between minor versions).
   on another, or takes them off, showing the rows the filter hid.
 - **Sheet protection**: `sheet.protect(password, allow=...)`, `sheet.unprotect()`, and
   `sheet.protection`, a `SheetProtection`. The password is digested as LibreOffice does.
+- **Frozen rows and columns**: `sheet.freeze_panes` is the first cell that scrolls, `"B2"` freezing
+  the first row and the first column; `None` freezes nothing.
 
 ### Changed
 
@@ -41,6 +43,10 @@ version (until 1.0, the API could change between minor versions).
 
 ### Fixed
 
+- **A renamed sheet keeps its view**: its frozen panes, its zoom, and whether the document opens on
+  it. `settings.xml` went on naming the old one. A deleted sheet's are forgotten.
+- **A part the package did not have is listed in its manifest** once written: `styles.xml` or
+  `meta.xml`, missing from a document and edited, was in the file but not declared there.
 - **References to whole columns and rows follow**: `$Data.C:.C`, as LibreOffice writes `Data.C:C`,
   kept its letter when a column was inserted before it, and `fill_formula` did not shift it.
 - **A chart of a sheet whose name holds a space follows**: its ranges were cut at the space, and

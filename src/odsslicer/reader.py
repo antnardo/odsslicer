@@ -36,6 +36,7 @@ from odsslicer.properties import DocumentProperties
 from odsslicer.ranges import _Ranges
 from odsslicer.references import _References
 from odsslicer.sheet import Sheet
+from odsslicer.views import _Views
 from odsslicer.xmltree import (
     NAMESPACES,
     child,
@@ -72,6 +73,7 @@ class ODSReader:
         self._catalog = _StyleCatalog(self._package)
         self._drawings = _Drawings(self._package)
         self._ranges = _Ranges(self._package, self._spreadsheet)
+        self._views = _Views(self._package)
         # the sheets are the tables directly under office:spreadsheet: one
         # held in a cell's frame is no sheet, and LibreOffice shows none for it
         spreadsheet = self._spreadsheet()
@@ -336,6 +338,7 @@ class ODSReader:
             raise KeyError(f"No sheet named {name}")
         if len(self.sheets_names) <= 1:
             raise ValueError("cannot delete the only remaining sheet in the document")
+        self._views.drop_sheet(name)  # first: a malformed settings.xml raises here
         idx = self.sheets_names.index(name)
         remove(self.tables[idx])
         del self.tables[idx]
@@ -365,6 +368,7 @@ class ODSReader:
             raise ValueError(f"a sheet named {new_name!r} already exists")
         references = _References(self)
         references.read_first()  # a malformed chart raises before anything is renamed
+        self._views.rename_sheet(old_name, new_name)  # or a malformed settings.xml
 
         idx = self.sheets_names.index(old_name)
         self.tables[idx].set(qn("table:name"), new_name)

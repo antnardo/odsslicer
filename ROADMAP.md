@@ -145,7 +145,7 @@ des features.
   Ils écrivent et lisent `table:visibility` dans les propriétés du style, alors que l'attribut est sur
   `<table:table-row>` et `<table:table-column>` : LibreOffice affiche la ligne « masquée », et une
   ligne masquée par lui (ou par un filtre) se lit `True`. Constaté par UNO le 2026-12-22, pas corrigé.
-- Volets figés / vue scindée (config-items dans `settings.xml`).
+- ~~Volets figés~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Protection au niveau de la feuille entière~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - Regroupement de lignes/colonnes (plan, `table:table-row-group`).
 - Texte enrichi partiel dans une cellule (un mot en gras au milieu d'une phrase) — `Cell.text`
@@ -247,6 +247,17 @@ gros des quatre : conception d'API avant code.
 - **Regroupement de lignes/colonnes** : `table:table-row-group` imbrique les lignes ; le
   chargement les trouve déjà (recherche récursive), mais insertion, suppression et bornes de
   groupe demandent du soin.
+- **Volets figés — fait** (2026-12-22, `views.py`) : `sheet.freeze_panes`, l'adresse de la première
+  cellule qui défile, ou `None`. Vérifié par UNO (`hasFrozenPanes`, `getSplitRow`), y compris sur un
+  document sans `settings.xml`, qui en reçoit un et sa ligne de manifeste. Choix à savoir :
+  - une adresse, la convention d'openpyxl, plutôt qu'un couple `(lignes, colonnes)` ou une méthode
+    `freeze(rows=, cols=)` : une propriété se lit et s'écrit, comme `autofilter` ;
+  - une vue seulement scindée (mode 1) se lit `None` et n'est pas exposée ; le défilement d'un volet
+    figé repart au début ;
+  - insérer ou supprimer des lignes ne change pas le nombre de lignes figées : LibreOffice fait de
+    même (vérifié) ;
+  - renommer ou supprimer une feuille suit dans `settings.xml` (`Tables`, `ScriptConfiguration`,
+    `ActiveTable`), qui n'est donc réécrit que si la feuille y est nommée.
 - **La marche commune** : volets figés (`settings.xml`) et mise en page (`style:master-page`,
   `style:page-layout` dans `styles.xml`) demandaient que `save()` sache réécrire ces deux
   parties. La mécanique est là (régénération paresseuse, voir ci-dessous) ; ce qui reste pour

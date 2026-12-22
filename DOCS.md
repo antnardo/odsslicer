@@ -37,6 +37,7 @@ sheet = table.sheet("Sheet1")
    - [Creating a new file from scratch](#creating-a-new-file-from-scratch)
    - [Adding, renaming, reordering, deleting sheets](#adding-renaming-reordering-deleting-sheets)
    - [Protecting a sheet](#protecting-a-sheet)
+   - [Frozen rows and columns](#frozen-rows-and-columns)
 4. [Rows, columns and ranges](#4-rows-columns-and-ranges)
    - [Inserting rows and columns](#inserting-rows-and-columns)
    - [Deleting rows and columns](#deleting-rows-and-columns)
@@ -621,6 +622,22 @@ names what stays allowed: `"select_protected"` and `"select_unprotected"` cells 
 
 It guards against slips, not against anyone: the content is in the file in the clear, and
 `odsslicer` writes to a protected sheet and unprotects it without the password.
+
+### Frozen rows and columns
+
+```python
+sheet.freeze_panes = "B2"      # the first row and the first column stay on screen
+sheet.freeze_panes = "A3"      # the first two rows, no column
+sheet.freeze_panes             # "A3"
+sheet.freeze_panes = None      # everything scrolls
+```
+
+`freeze_panes` names the first cell that scrolls: what is above it and at its left does not. A
+window merely split, whose parts all scroll, reads `None`.
+
+ODF has no place for this in the sheet: it is a setting of the application, in `settings.xml`,
+written the way LibreOffice does. A renamed sheet keeps its frozen rows, and rows inserted or
+deleted leave their number as it is, as in LibreOffice.
 
 ---
 
@@ -1621,7 +1638,7 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   [References follow structural edits](#references-follow-structural-edits).
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
-- **Not covered:** the criteria of an autofilter, frozen panes, row/column grouping, charts and embedded images — which structural edits keep
+- **Not covered:** the criteria of an autofilter, row/column grouping, charts and embedded images — which structural edits keep
   where they belong, see above — page layout/printing.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the
   bottom of a sheet (LibreOffice and Excel declare its full 1,048,576-row height that way) and
