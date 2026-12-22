@@ -26,7 +26,8 @@ version (until 1.0, the API could change between minor versions).
   `sheet.protection`, a `SheetProtection`. The password is digested as LibreOffice does.
 - **Frozen rows and columns**: `sheet.freeze_panes` is the first cell that scrolls, `"B2"` freezing
   the first row and the first column; `None` freezes nothing.
-
+- **Charts**: `sheet.create_chart("A1:C13", "E1", kind="line", title=...)` draws a range as columns,
+  bars, lines, areas, a pie or a scatter chart, whose ranges then follow the cells.
 - **Rich text**: `cell.runs` reads and writes a cell's text in pieces, `TextRun`s - a word in bold, in
   color, raised, a link on part of the text. `.value` and `.text` stay the plain text.
 - **Groups of rows and columns**: `sheet.group_rows("3:8", collapsed=True)`, `ungroup_rows`,

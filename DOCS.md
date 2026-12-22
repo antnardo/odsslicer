@@ -54,6 +54,7 @@ sheet = table.sheet("Sheet1")
    - [Formula templates with `{r}`/`{c}`](#formula-templates-with-rc)
    - [References follow structural edits](#references-follow-structural-edits)
 6. [Pivot tables](#6-pivot-tables)
+   - [Charts](#charts)
 7. [Recalculating with LibreOffice](#7-recalculating-with-libreoffice)
    - [Running LibreOffice yourself](#running-libreoffice-yourself)
    - [From the command line](#from-the-command-line)
@@ -1044,6 +1045,30 @@ recognized and editable from the pivot UI, but the target area stays empty until
 it for you with [`recalculate()` / `save(recalculate=True)`](#7-recalculating-with-libreoffice),
 which refreshes every pivot table and materializes its output.
 
+### Charts
+
+```python
+sheet.create_chart("A1:C13", "E1", kind="line", title="In and out", x_title="Month", y_title="€")
+report.create_chart("Data.A1:B6", "B2", kind="pie", width="12cm", height="8cm")
+```
+
+`Sheet.create_chart(source, target, *, kind="column", title=None, x_title=None, y_title=None,
+stacked=False, legend=None, width="16cm", height="9cm")` draws the cells of `source` in a chart whose
+top left corner is that of the cell `target`.
+
+- The first row of `source` names the series, one a column. Its first column holds the categories, or
+  the abscissas of a scatter chart, unless it is the only column. `source` may name another sheet.
+- `kind` is `"column"`, `"bar"` (the same, lying), `"line"`, `"area"`, `"pie"` — of a single series —
+  or `"scatter"`. The first four can be `stacked`.
+- A chart of several series and a pie have a legend, unless `legend` is `True` or `False`.
+
+Unlike a pivot table, a chart needs no refresh: the spreadsheet draws it from the cells on opening. Its
+ranges [follow structural edits](#references-follow-structural-edits), like those of the charts the
+file already had, and it moves with the cell it is anchored to.
+
+A chart is made once: `odsslicer` lists, changes and removes none. Its colors, fonts and scales are
+LibreOffice's defaults, to be changed there.
+
 ---
 
 ## 7. Recalculating with LibreOffice
@@ -1724,8 +1749,8 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
 - **A range over several sheets does not follow structural edits** (`$Jan.A1:$Mar.B9`), nor do
   the arrows LibreOffice's Detective draws. Everything else that names cells does — see
   [References follow structural edits](#references-follow-structural-edits).
-- **Not covered:** the criteria of an autofilter, charts and embedded images — which structural edits keep
-  where they belong, see above.
+- **Not covered:** the criteria of an autofilter, reading or changing a chart once made, embedded images —
+  charts and images stay in the file, and structural edits keep them where they belong, see above.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the
   bottom of a sheet (LibreOffice and Excel declare its full 1,048,576-row height that way) and
   more than 10 empty columns at its right stay out of the grid, of `sheet.size` and of full

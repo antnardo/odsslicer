@@ -22,15 +22,11 @@ from lxml import etree
 from odsslicer.addresses import string_address
 from odsslicer.formulas import (
     _PIVOT_DATA_FUNCTIONS,
-    _SHEET_QUALIFIED_RE,
     _quote_odf_sheet_name,
-    _unquote_odf_sheet_name,
 )
 from odsslicer.xmltree import child, children, new, qn
 
 if TYPE_CHECKING:
-    import re
-
     from odsslicer.reader import ODSReader
     from odsslicer.sheet import Sheet
 
@@ -120,14 +116,7 @@ class _PivotTables:
     def create(self, source: str, target: str, fields: _PivotFields, name: "str | None") -> None:
         """`Sheet.create_pivot_table`, which says what it does."""
         sheet = self._sheet
-        m = cast("re.Match[str]", _SHEET_QUALIFIED_RE.match(source))
-        source_sheet_name = _unquote_odf_sheet_name(m.group("sheet")) if m.group("sheet") else sheet.name
-        source_sheet = (
-            sheet
-            if source_sheet_name == sheet.name
-            else cast("ODSReader", sheet.reader).sheet(source_sheet_name)
-        )
-        row0, row1, col0, col1 = source_sheet._resolve_range(m.group("addr"))
+        source_sheet, (row0, row1, col0, col1) = sheet._resolve_source(source)
         fields.check([source_sheet._cell(row0, c).value for c in range(col0, col1 + 1)])
 
         tables = self._container()
@@ -140,7 +129,7 @@ class _PivotTables:
         definition = _PivotDefinition(
             name=pivot_name,
             target=f"{_quote_odf_sheet_name(sheet.name)}.{string_address(target_row0, target_col0)}",
-            source=f"{_quote_odf_sheet_name(source_sheet_name)}."
+            source=f"{_quote_odf_sheet_name(source_sheet.name)}."
             f"{string_address(row0, col0)}:{string_address(row1, col1)}",
             fields=fields,
         )

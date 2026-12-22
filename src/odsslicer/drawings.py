@@ -21,7 +21,7 @@ from lxml import etree
 
 from odsslicer.edits import _Edit
 from odsslicer.package import _Package, _root_of
-from odsslicer.xmltree import qn
+from odsslicer.xmltree import new, qn
 
 __all__: list[str] = []
 
@@ -37,6 +37,7 @@ _CHART_RANGE_ATTRS = tuple(
         "chart:error-upper-range",
     )
 )
+_CHART_TYPE = "application/vnd.oasis.opendocument.chart"
 _OFFICE_CHART = qn("office:chart")
 _END_CELL_ADDRESS = qn("table:end-cell-address")
 _NOTIFY_ON_UPDATE = qn("draw:notify-on-update-of-ranges")
@@ -66,8 +67,8 @@ class _Drawings:
         `table:end-cell-address`, and the embedded objects, `<draw:object>`,
         looked for once: a structural edit would otherwise scan the whole
         document for them, which took a dozen times longer than the edit on
-        a 10,000-row sheet. odsslicer never creates any, and one deleted
-        with its row is only left detached. A document holding neither, as
+        a 10,000-row sheet. One created here is added by `add_chart`, and one
+        deleted with its row is only left detached. A document holding neither, as
         its raw text shows, skips the scan - whatever the prefix, which a
         document may bind otherwise: the search itself goes by namespace."""
         if self._tags is None:
@@ -93,6 +94,26 @@ class _Drawings:
                 [tag for tag in objects if _root_of(tag) is root],
             )
         return self._tags
+
+    def add_chart(
+        self, cell: etree._Element, content: etree._Element, look: "dict[str, str]", ranges: str
+    ) -> None:
+        """Show in `cell`, from its top left corner, a new chart whose own
+        document is `content`, drawn from `ranges`, in a frame of the size and
+        the style `look` says."""
+        directory = self._package.add_object(content, _CHART_TYPE)
+        frame = new("draw:frame", {**look, "svg:x": "0cm", "svg:y": "0cm"})
+        attrs = {
+            "draw:notify-on-update-of-ranges": ranges,
+            "xlink:href": f"./{directory}",
+            "xlink:type": "simple",
+            "xlink:show": "embed",
+            "xlink:actuate": "onLoad",
+        }
+        drawn = new("draw:object", attrs)
+        frame.append(drawn)
+        self._elements()[1].append(drawn)  # looked for before the frame is in the document
+        cell.append(frame)
 
     def charts(self) -> "list[tuple[str, etree._ElementTree]]":
         """The content of every chart embedded in the document, each the

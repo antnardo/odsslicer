@@ -58,6 +58,7 @@ _DATA_STYLE_NAME = qn("style:data-style-name")
 _CELL_STYLE_PREFIX = "ocs"
 # and of the look of a part of a cell's text
 _TEXT_STYLE_PREFIX = "otx"
+_FRAME_STYLE_PREFIX = "ogr"
 # `<style:style>` children whose attributes merge along the inheritance
 # chain (a nearer style overriding one attribute must not drop the
 # others); any other child - `style:map`, carrying conditional formats -
@@ -94,7 +95,7 @@ class _StyleCatalog:
         # number formats, by name: whether each counts time in full, [HH]:MM
         self._elapsed_formats: dict[str, bool] = {}
         # text styles odsslicer made, by their properties - see `text_style`
-        self._text_styles: dict[frozenset[tuple[str, str]], str] | None = None
+        self._shared_styles: dict[str, dict[frozenset[tuple[str, str]], str]] = {}
 
     # finding
 
@@ -276,24 +277,36 @@ class _StyleCatalog:
 
     def text_style(self, attrs: "dict[str, str]") -> str:
         """The name of a text style with the text properties `attrs`, one for
-        all the runs that look alike: made on first use, or taken from those
-        odsslicer left in the file before."""
-        if self._text_styles is None:
-            self._text_styles = {
+        all the runs that look alike."""
+        if "style:font-name" in attrs:
+            self._declare_font(attrs["style:font-name"])
+        return self._shared_style("text", _TEXT_STYLE_PREFIX, "style:text-properties", attrs)
+
+    def frame_style(self) -> str:
+        """The name of the style of the frames charts are shown in: neither
+        line nor background, where a frame that names none has LibreOffice's."""
+        attrs = {"draw:stroke": "none", "draw:fill": "none"}
+        return self._shared_style("graphic", _FRAME_STYLE_PREFIX, "style:graphic-properties", attrs)
+
+    def _shared_style(self, family: str, prefix: str, element: str, attrs: "dict[str, str]") -> str:
+        """The name of the style of `family` whose `element` holds just
+        `attrs`: made on first use, or taken from those odsslicer left in the
+        file before."""
+        styles = self._shared_styles.get(family)
+        if styles is None:
+            styles = self._shared_styles[family] = {
                 frozenset(attributes(props).items()): cast(str, style.get(_STYLE_NAME))
                 for style in children(self.automatic_styles(), "style:style")
-                if style.get(_STYLE_FAMILY) == "text"
-                and _is_forked_style_name(style.get(_STYLE_NAME), _TEXT_STYLE_PREFIX)
-                and (props := child(style, "style:text-properties")) is not None
+                if style.get(_STYLE_FAMILY) == family
+                and _is_forked_style_name(style.get(_STYLE_NAME), prefix)
+                and (props := child(style, element)) is not None
             }
         key = frozenset(attrs.items())
-        if key not in self._text_styles:
-            if "style:font-name" in attrs:
-                self._declare_font(attrs["style:font-name"])
-            style = self.new_style("text", _TEXT_STYLE_PREFIX)
-            style.append(new("style:text-properties", attrs))
-            self._text_styles[key] = cast(str, style.get(_STYLE_NAME))
-        return self._text_styles[key]
+        if key not in styles:
+            style = self.new_style(family, prefix)
+            style.append(new(element, attrs))
+            styles[key] = cast(str, style.get(_STYLE_NAME))
+        return styles[key]
 
     def _declare_font(self, name: str) -> None:
         """Have `content.xml` declare the font `name`, which a style only

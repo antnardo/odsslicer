@@ -76,6 +76,7 @@ Each line links to the detailed section (with examples) in [DOCS.md](https://git
 | | [Fill across a range](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#filling-a-formula-across-a-range) like a fill handle | `cell.fill_formula("B3:B10")` |
 | | [`{r}`/`{c}` templates](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#formula-templates-with-rc) for per-cell patterns | `sheet["A2:A10"].formula = "$A{r-1}+1"` |
 | | [Pivot tables](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#6-pivot-tables) — definition written, computed by the spreadsheet | `sheet.create_pivot_table(...)` |
+| | [Charts](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#charts) — columns, bars, lines, areas, pies, scatter | `sheet.create_chart("A1:C13", "E1", kind="line")` |
 | | [Recalculate with LibreOffice](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#7-recalculating-with-libreoffice) — formulas + pivot refresh, headless, no UNO needed; [from the shell](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#from-the-command-line) with `soffice --convert-to` | `table.save("out.ods", recalculate=True)` |
 | **Styles** | [Read](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#reading-a-cells-style) and [write](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#writing-cell-styles) cell styles — font, colors, alignment, borders, rotation, wrap… | `cell.style.bold = True` |
 | | [Copy a style](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#copying-a-style-from-one-cell-to-another) in one shot | `b.style = a.style` |
@@ -88,7 +89,7 @@ Each line links to the detailed section (with examples) in [DOCS.md](https://git
 | **Document** | [Properties](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#11-document-properties) — title, author, keywords, typed custom properties | `table.properties.title = "Q4"` |
 
 See [Known limitations](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#13-known-limitations) for what's deliberately out of scope
-(no calculation engine, no charts/images, no partial rich text…).
+(no calculation engine, no embedded images…).
 
 ## Are there already equivalent PyPI modules?
 

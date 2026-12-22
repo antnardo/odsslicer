@@ -33,6 +33,7 @@ and a sheet's grid is never in two places.
 
 import logging
 import operator
+import re
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any, NoReturn, SupportsIndex, cast
 
@@ -40,11 +41,13 @@ from lxml import etree
 
 from odsslicer.addresses import _parse_address, string_address
 from odsslicer.cell import Cell
+from odsslicer.charts import _ChartLook, _Charts
 from odsslicer.columns import _column_definition_at, _define_columns_to, _unrepeat_column_definition
 from odsslicer.constants import EMPTY_CELL
 from odsslicer.copying import _RangeCopy, _RangeSort
 from odsslicer.edits import COLUMNS, ROWS
 from odsslicer.filters import _AutoFilter
+from odsslicer.formulas import _SHEET_QUALIFIED_RE, _unquote_odf_sheet_name
 from odsslicer.gridxml import _COLUMNS_REPEATED, _COVERED_CELL, _ROWS_REPEATED, _STYLE_NAME
 from odsslicer.growth import _Growth
 from odsslicer.loading import _GridLoader
@@ -205,6 +208,14 @@ class Sheet:
             return row0, row1, col0, col1
         raise ValueError(f"unrecognized range address: {address!r}")
 
+    def _resolve_source(self, source: str) -> "tuple[Sheet, tuple[int, int, int, int]]":
+        """The sheet and the bounds of the range `source`, which may name
+        another sheet, `"Data.A1:C100"`."""
+        match = cast("re.Match[str]", _SHEET_QUALIFIED_RE.match(source))
+        name = _unquote_odf_sheet_name(match["sheet"]) if match["sheet"] else self.name
+        sheet = self if name == self.name else self.reader.sheet(name)
+        return sheet, sheet._resolve_range(match["addr"])
+
     def merge(self, address: "str | int | tuple[Any, ...] | slice") -> None:
         """Merge the cells in `address` (e.g. `"A1:C2"`, or any rectangular
         selection accepted by `sheet[...]`) into one cell: the top-left
@@ -314,6 +325,38 @@ class Sheet:
         aggregation function, or a pivot table name already in use.
         """
         _PivotTables(self).create(source, target, _PivotFields.of(rows, columns, values), name)
+
+    def create_chart(
+        self,
+        source: str,
+        target: str,
+        *,
+        kind: str = "column",
+        title: "str | None" = None,
+        x_title: "str | None" = None,
+        y_title: "str | None" = None,
+        stacked: bool = False,
+        legend: "bool | None" = None,
+        width: str = "16cm",
+        height: str = "9cm",
+    ) -> None:
+        """Draw the cells `source`, a range address - of another sheet if it
+        names one, `"Data.A1:C13"` -, in a chart whose top left corner is
+        that of the cell `target` of this sheet.
+
+        The first row of `source` names the series, a column each; its first
+        column holds the categories, or the abscissas of a scatter chart,
+        unless it is the only one. `kind` is `"column"`, `"bar"` (lying
+        columns), `"line"`, `"area"`, `"pie"` - of a single series - or
+        `"scatter"`; the first four can be `stacked`. A chart of several
+        series, or a pie, has a legend unless `legend` says otherwise.
+
+        The chart is drawn from the cells when the document is opened, and
+        follows them in every structural edit. Raises `ValueError` for a
+        range or a combination no chart can show.
+        """
+        look = _ChartLook(kind, title, x_title, y_title, stacked, legend, width, height)
+        _Charts(self).create(source, target, look)
 
     @property
     def autofilter(self) -> "str | None":

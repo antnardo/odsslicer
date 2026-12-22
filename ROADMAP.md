@@ -150,8 +150,9 @@ des features.
 
 ## Probablement hors de portée durablement
 
-- Graphiques et images embarquées (`office:chart`, `draw:frame`/`draw:image`) — gros morceau,
-  peu probable qu'une lib de lecture/écriture de données s'y attaque.
+- Images embarquées (`draw:frame`/`draw:image`) — conservées et déplacées avec leurs cellules, ni lues
+  ni créées. ~~Graphiques~~ — la création est faite le 2026-12-22 ; les relire en objets reste ouvert.
+- Un moteur de calcul interne — hors sujet, décidé.
 - ~~Mise en page/impression~~ — fait le 2026-12-22.
 - ~~Vraie prise en compte de la locale dans le texte affiché~~ — fait le 2026-12-22.
 
@@ -306,9 +307,22 @@ demande.
     `style:master-page-name`, donc la mise en page.
 - **La marche commune** (volets figés et mise en page) est donc parcourue : la réserve de la mesure
   sur les formats rembourrés d'espaces est levée depuis lxml.
-- **Création de graphiques** : écrire une partie `Object N/content.xml` et ses entrées de
-  manifeste. La lecture est déjà là (les plages des graphiques sont lues et réécrites) ; créer
-  reste un chantier à part entière.
+- **Création de graphiques — fait** (2026-12-22, `charts.py`) : `sheet.create_chart(source, target,
+  kind=..., title=..., x_title=..., y_title=..., stacked=..., legend=..., width=..., height=...)`. Les
+  six genres (`column`, `bar`, `line`, `area`, `pie`, `scatter`) dessinés par LibreOffice et regardés
+  en image, puis enregistrés par lui et comparés série par série. Choix à savoir :
+  - une méthode sur le modèle de `create_pivot_table`, `(source, cible, options nommées)`, plutôt qu'un
+    objet `Chart` à construire puis poser (la voie d'openpyxl) : plus court, et rien à relire ;
+  - la plage se lit toujours pareil — première ligne en noms de séries, première colonne en
+    catégories, ou en abscisses pour `scatter`. Ni séries en lignes, ni plages disjointes, ni
+    courbes et barres mêlées, ni second axe ;
+  - pas de réglage des couleurs, des échelles ni des polices : ceux de LibreOffice ;
+  - créer seulement : ni liste (`sheet.charts`), ni modification, ni suppression. C'est la suite
+    naturelle si le besoin vient, et ce qui déciderait d'un objet `Chart` ;
+  - ancré à la cellule sans redimensionnement (pas de `table:end-cell-address`) : la taille demandée
+    est tenue, quelles que soient les hauteurs de ligne ;
+  - ni copie des données (`local-table`) ni image de remplacement : LibreOffice s'en passe. Un
+    lecteur qui ne sait pas dessiner le graphique montre un cadre vide.
 
 ### La contrainte à respecter si l'on régénère `styles.xml` et `settings.xml`
 

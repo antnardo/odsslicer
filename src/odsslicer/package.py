@@ -14,7 +14,6 @@ on demand, an embedded object's `content.xml` when asked for one) is decided
 by whoever asks.
 """
 
-from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
@@ -86,9 +85,9 @@ def _parse_part(file: Path, name: str, markup: bytes) -> "etree._ElementTree":
         raise MalformedDocumentError(f"{file}: {name} is not well-formed XML ({exc})") from exc
 
 
-def _declaring(manifest: bytes, names: "Iterable[str]") -> bytes:
-    """`manifest`, the package's, listing the XML parts `names` too, which a
-    package must list to hold. As it is if there is none to add, or if it is
+def _declaring(manifest: bytes, entries: "dict[str, str]") -> bytes:
+    """`manifest`, the package's, listing `entries` too, media types by name:
+    a package must list the parts it holds. As it is if there is none to add, or if it is
     not one - see `_encrypted_parts`, which refuses no package over it."""
     try:
         tree = parse(manifest)
@@ -97,11 +96,11 @@ def _declaring(manifest: bytes, names: "Iterable[str]") -> bytes:
     root = tree.getroot()
     path = qn("manifest:full-path")
     listed = {entry.get(path) for entry in children(root, "manifest:file-entry")}
-    missing = [name for name in names if name not in listed]
+    missing = {name: kind for name, kind in entries.items() if name not in listed}
     if not missing:
         return manifest
-    for name in missing:
-        attrs = {"manifest:full-path": name, "manifest:media-type": "text/xml"}
+    for name, kind in missing.items():
+        attrs = {"manifest:full-path": name, "manifest:media-type": kind}
         root.append(new("manifest:file-entry", attrs))
     return serialize(tree, manifest)
 
@@ -168,6 +167,9 @@ class _Package:
         # bytes it was read from; None for a name the package does not hold
         self._objects: dict[str, tuple[etree._ElementTree, bytes] | None] = {}
         self._objects_parsed = False  # see parse_objects
+        self._members = members
+        # the objects made here, by directory, with the media type of each
+        self._new_objects: dict[str, str] = {}
 
     @property
     def settings_data(self) -> "etree._ElementTree":
@@ -259,6 +261,21 @@ class _Package:
     def _object_part(self, name: str, markup: bytes) -> "tuple[etree._ElementTree, bytes]":
         return _parse_part(self.file, name, markup), markup
 
+    def add_object(self, content: etree._Element, media_type: str) -> str:
+        """Embed a new object, whose `content.xml` is the document `content`.
+        Returns its directory in the package, `Object 1` - the first free, as
+        LibreOffice names them."""
+        taken = {name.split("/")[0] for name in (*self._members, *self._objects)}
+        n = 1
+        while f"Object {n}" in taken:
+            n += 1
+        directory = f"Object {n}"
+        name = f"{directory}/content.xml"
+        self._objects[name] = (etree.ElementTree(content), b'<?xml version="1.0" encoding="UTF-8"?>\n')
+        self._new_objects[f"{directory}/"] = media_type
+        self.touch(name)
+        return directory
+
     def parse_objects(self) -> None:
         """Parse the content of every object the package embeds, if not done
         yet, so that one that is not well-formed XML raises
@@ -301,8 +318,10 @@ class _Package:
         # written, or the in-memory edits to it would be dropped
         present = {item.filename for item, _ in entries}
         added = {name: data for name, data in regenerated.items() if name not in present}
+        declared = {**self._new_objects, **dict.fromkeys(added, "text/xml")}
         entries = [
-            (item, _declaring(data, added) if item.filename == _MANIFEST else data) for item, data in entries
+            (item, _declaring(data, declared) if item.filename == _MANIFEST else data)
+            for item, data in entries
         ]
         entries += [(ZipInfo(name), data) for name, data in added.items()]
         with _replacing(path) as file, ZipFile(file, "w") as dst:
