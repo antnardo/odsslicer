@@ -226,6 +226,12 @@ def _split_addresses(ranges: str) -> "list[str]":
     return _ADDRESS_LIST_ITEM_RE.findall(ranges)
 
 
+def _split_range(address: str) -> "list[str]":
+    """The first cell of a range and its last, one and the same for a range
+    of a single cell. A quoted sheet name may hold a colon."""
+    return re.findall(r"(?:'(?:[^']|'')*'|[^':])+", address)
+
+
 def _shift_odf_reference(inner: str, drow: int, dcol: int) -> str:
     """Shift the address or addresses of one bracket's content (`.A1`,
     `.A1:.B3`, `Sheet2.A1`, `.C:.C`) by `(drow, dcol)`, honoring `$` locks on

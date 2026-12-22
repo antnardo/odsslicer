@@ -15,14 +15,13 @@ file stay, until the filter moves to another range.
 Nothing here is public (`__all__` is empty): its API is `Sheet.autofilter`.
 """
 
-import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, cast
 
 from lxml import etree
 
 from odsslicer.addresses import string_address
-from odsslicer.formulas import _Address, _quote_odf_sheet_name
+from odsslicer.formulas import _Address, _quote_odf_sheet_name, _split_range
 from odsslicer.gridxml import _ROWS_REPEATED, _repeat, _sheet_rows
 from odsslicer.xmltree import child, children, insert_before, new, qn, remove, unset
 
@@ -44,12 +43,6 @@ _ANONYMOUS_OF_SHEET = "__Anonymous_Sheet_DB__"
 
 # first row, last row, first column, last column: `Sheet._resolve_range`'s
 _Bounds = tuple[int, int, int, int]
-
-
-def _split_range(address: str) -> "list[str]":
-    """The first cell of a range and its last, one and the same for a range
-    of a single cell. A quoted sheet name may hold a colon."""
-    return re.findall(r"(?:'(?:[^']|'')*'|[^':])+", address)
 
 
 class _AutoFilter:

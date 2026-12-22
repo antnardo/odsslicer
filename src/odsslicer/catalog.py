@@ -49,6 +49,7 @@ from odsslicer.xmlutils import _ensure_style_child, _is_forked_style_name
 __all__: list[str] = []
 
 _STYLE_NAME = qn("style:name")
+_MASTER_PAGE_NAME = qn("style:master-page-name")
 _STYLE_FAMILY = qn("style:family")
 _PARENT_STYLE_NAME = qn("style:parent-style-name")
 _DATA_STYLE_NAME = qn("style:data-style-name")
@@ -293,6 +294,11 @@ class _StyleCatalog:
         old_tag = self.find_style(current_name, family=family) if current_name else None
         tag = self.new_style(family, prefix)
         if old_tag is not None:
+            # how a sheet prints is no property of its style, but the page
+            # style it names: a copy without it would print as any other
+            page = old_tag.get(_MASTER_PAGE_NAME)
+            if page is not None:
+                tag.set(_MASTER_PAGE_NAME, page)
             old_props = child(old_tag, props_tag_name)
             if old_props is not None:
                 props = _ensure_style_child(tag, props_tag_name)

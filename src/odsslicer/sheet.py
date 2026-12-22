@@ -47,6 +47,7 @@ from odsslicer.gridxml import _COLUMNS_REPEATED, _COVERED_CELL, _ROWS_REPEATED, 
 from odsslicer.growth import _Growth
 from odsslicer.loading import _GridLoader
 from odsslicer.merges import _Merges
+from odsslicer.pages import PageStyle, _print_ranges, _set_print_ranges
 from odsslicer.pivots import _PivotFields, _PivotTables
 from odsslicer.protection import _ALLOWED, SheetProtection, _protect, _read, _unprotect
 from odsslicer.selection import ArrayValues
@@ -335,6 +336,23 @@ class Sheet:
             _AutoFilter(self).put_on(self._resolve_range(address))
         else:
             raise TypeError(f"sheet.autofilter must be a range address or None, got {type(address)!r}")
+
+    @property
+    def page(self) -> "PageStyle | None":
+        """How this sheet prints: its paper, margins, scale, header and footer
+        (see `PageStyle`), or `None` if there's no owning `ODSReader`."""
+        return PageStyle(self) if self.reader is not None else None
+
+    @property
+    def print_ranges(self) -> "list[str]":
+        """The ranges that print, each on pages of its own; empty when all of
+        the sheet does. Writable: a range, several, or `None` for all of the
+        sheet again. They follow the rows and columns inserted or deleted."""
+        return _print_ranges(self)
+
+    @print_ranges.setter
+    def print_ranges(self, addresses: "str | Iterable[str] | None") -> None:
+        _set_print_ranges(self, addresses)
 
     @property
     def freeze_panes(self) -> "str | None":

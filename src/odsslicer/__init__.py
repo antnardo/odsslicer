@@ -27,6 +27,7 @@ from odsslicer.addresses import string_address, string_to_col
 from odsslicer.cell import Cell
 from odsslicer.comment import Comment
 from odsslicer.constants import FORMATS
+from odsslicer.headers import HeaderFooter
 from odsslicer.libreoffice import (
     LIBREOFFICE_COMMAND,
     find_libreoffice,
@@ -36,6 +37,7 @@ from odsslicer.libreoffice import (
 )
 from odsslicer.numberformat import NumberFormat, NumberFormatSpec
 from odsslicer.package import EncryptedDocumentError, MalformedDocumentError
+from odsslicer.pages import PageStyle
 from odsslicer.properties import DocumentProperties
 from odsslicer.protection import SheetProtection
 from odsslicer.reader import ODSReader
@@ -55,10 +57,12 @@ __all__ = [
     "Comment",
     "DocumentProperties",
     "EncryptedDocumentError",
+    "HeaderFooter",
     "MalformedDocumentError",
     "NumberFormat",
     "NumberFormatSpec",
     "ODSReader",
+    "PageStyle",
     "RowStyle",
     "Sheet",
     "SheetProtection",

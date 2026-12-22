@@ -38,6 +38,7 @@ sheet = table.sheet("Sheet1")
    - [Adding, renaming, reordering, deleting sheets](#adding-renaming-reordering-deleting-sheets)
    - [Protecting a sheet](#protecting-a-sheet)
    - [Frozen rows and columns](#frozen-rows-and-columns)
+   - [Page layout and printing](#page-layout-and-printing)
 4. [Rows, columns and ranges](#4-rows-columns-and-ranges)
    - [Inserting rows and columns](#inserting-rows-and-columns)
    - [Deleting rows and columns](#deleting-rows-and-columns)
@@ -638,6 +639,39 @@ window merely split, whose parts all scroll, reads `None`.
 ODF has no place for this in the sheet: it is a setting of the application, in `settings.xml`,
 written the way LibreOffice does. A renamed sheet keeps its frozen rows, and rows inserted or
 deleted leave their number as it is, as in LibreOffice.
+
+### Page layout and printing
+
+```python
+page = sheet.page
+page.paper = "A4"                       # or A3, A5, Letter, Legal; page.width, page.height for another
+page.orientation = "landscape"
+page.margin_top = page.margin_bottom = "1.5cm"      # and margin_left, margin_right
+page.fit_width = 1                      # shrunk to one page wide, as many high as it takes
+page.scale = 80                         # or a percentage, which replaces the fit
+page.center_horizontally = True         # and center_vertically
+page.grid = page.headings = True        # the lines between cells, the column letters and row numbers
+page.first_page_number = 1              # None goes on from the sheet before
+
+page.header = "Marks"                   # in the middle
+page.footer = HeaderFooter(left="{date}", center="{sheet}", right="{page} / {pages}")
+page.footer = None
+
+sheet.print_ranges = "A1:F40"           # or several, each on pages of its own; None for everything
+sheet.row_style(20).page_break = True   # row 21 starts a page; column_style(...) the same
+```
+
+All of it reads back the same way. In a header or a footer, `{page}`, `{pages}`, `{sheet}`,
+`{title}`, `{file}`, `{date}` and `{time}` stand for what they name, a brace meant as one is
+doubled, and a newline starts a new line. What formats a part of a header is dropped when it is
+written, as is a header of its own for the left pages or the first.
+
+Sheets nobody set up share one page style, "Default": the first write gives the sheet a copy of
+its own, so that no other prints differently. These live in `styles.xml`, which is then
+written back from its tree instead of being copied through — only then.
+
+Print ranges follow the rows and columns inserted or deleted. Turning the paper swaps its width and
+height. A document that gives no paper prints on its country's, A4 or Letter.
 
 ---
 
@@ -1406,6 +1440,7 @@ formatting ODF attaches at those levels — all writable:
 sheet.row_style(0).height        # e.g. "0.452cm", or None
 sheet.row_style(0).optimal_height
 sheet.row_style(0).visible
+sheet.row_style(0).page_break    # the row starts a page when printed; the same for a column
 sheet.column_style(0).width      # e.g. "2.258cm", or None
 sheet.column_style(0).visible
 sheet.style.tab_color            # the sheet tab's color, or None
@@ -1639,7 +1674,7 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
 - **Not covered:** the criteria of an autofilter, row/column grouping, charts and embedded images — which structural edits keep
-  where they belong, see above — page layout/printing.
+  where they belong, see above.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the
   bottom of a sheet (LibreOffice and Excel declare its full 1,048,576-row height that way) and
   more than 10 empty columns at its right stay out of the grid, of `sheet.size` and of full

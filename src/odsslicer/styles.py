@@ -525,6 +525,10 @@ def _visibility(value: bool) -> str:  # noqa: FBT001 - the value, not a flag
     return "visible" if value else "collapse"
 
 
+def _page_break(element: str, doc: str) -> "_StyleProperty[bool, bool]":
+    return _flag(element, "fo:break-before", "page", "auto", doc)
+
+
 class RowStyle(_SheetPartStyle):
     """Resolved `<style:style style:family="table-row">` behind a row's
     `table:style-name` - no inheritance chain (rows don't meaningfully use
@@ -557,6 +561,7 @@ class RowStyle(_SheetPartStyle):
     optimal_height = _flag(
         _ROW, "style:use-optimal-row-height", "true", "false", "The row's height follows its content."
     )
+    page_break = _page_break(_ROW, "The row starts a new page when the sheet prints.")
     visible = _StyleProperty(
         _ROW, "table:visibility", _visible, _visibility, "The row is shown: hidden when `False`."
     )
@@ -602,6 +607,7 @@ class ColumnStyle(_SheetPartStyle):
         return self._sheet._ensure_column_style(cast(int, self._col))
 
     width = _text(_COLUMN, "style:column-width", 'The column\'s width, with its unit: `"2.258cm"`.')
+    page_break = _page_break(_COLUMN, "The column starts a new page when the sheet prints.")
     visible = _StyleProperty(
         _COLUMN, "table:visibility", _visible, _visibility, "The column is shown: hidden when `False`."
     )

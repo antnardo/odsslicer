@@ -155,10 +155,8 @@ des features.
 
 - Graphiques et images embarquées (`office:chart`, `draw:frame`/`draw:image`) — gros morceau,
   peu probable qu'une lib de lecture/écriture de données s'y attaque.
-- Mise en page/impression (`style:master-page`, `style:page-layout`, en-têtes/pieds de page).
-- Vraie prise en compte de la locale du document dans le rendu du texte affiché
-  (`number:language`/`number:country` sur les `NumberFormat`) — actuellement approximé avec un
-  séparateur `.`/`,` fixe.
+- ~~Mise en page/impression~~ — fait le 2026-12-22.
+- ~~Vraie prise en compte de la locale dans le texte affiché~~ — fait le 2026-12-22.
 
 ## Relecture de DOCS.md du 2026-10-01 — ce que coûterait de lever les limitations
 
@@ -258,12 +256,22 @@ gros des quatre : conception d'API avant code.
     même (vérifié) ;
   - renommer ou supprimer une feuille suit dans `settings.xml` (`Tables`, `ScriptConfiguration`,
     `ActiveTable`), qui n'est donc réécrit que si la feuille y est nommée.
-- **La marche commune** : volets figés (`settings.xml`) et mise en page (`style:master-page`,
-  `style:page-layout` dans `styles.xml`) demandaient que `save()` sache réécrire ces deux
-  parties. La mécanique est là (régénération paresseuse, voir ci-dessous) ; ce qui reste pour
-  les deux fonctionnalités, c'est le modèle et l'API — et la réserve de la mesure : la
-  sérialisation abîme un format de nombre rembourré d'espaces, donc une partie qu'on réécrit ne
-  revient pas intacte.
+- **Mise en page et impression — fait** (2026-12-22, `pages.py`, `headers.py`) : `sheet.page`, vue
+  `PageStyle` modifiable comme les autres styles ; `sheet.print_ranges` ; `page_break` sur
+  `RowStyle` et `ColumnStyle`. Écrit, relu par UNO, enregistré par LibreOffice et relu ici à
+  l'identique. Choix à savoir :
+  - une vue par feuille, qui se fait sa propre copie du style de page à la première écriture, plutôt
+    que des styles de page nommés à créer puis attribuer (`reader.page_styles`) : la règle des styles
+    de cellule. Deux feuilles mises en page pareil ont donc deux styles ;
+  - en-têtes en texte avec champs entre accolades, comme une chaîne de format Python, plutôt que les
+    codes `&P` d'Excel ou des objets ; la mise en forme d'une partie d'en-tête n'est pas exposée, ni
+    les en-têtes propres aux pages de gauche ou à la première ;
+  - longueurs en texte avec unité, comme `height` et `width` ailleurs ;
+  - `style:scale-to-pages` (« N pages en tout ») n'est pas exposé : `scale` se lit alors `None` ;
+  - défaut corrigé au passage : écrire `sheet.style.tab_color` faisait perdre
+    `style:master-page-name`, donc la mise en page.
+- **La marche commune** (volets figés et mise en page) est donc parcourue : la réserve de la mesure
+  sur les formats rembourrés d'espaces est levée depuis lxml.
 - **Création de graphiques** : écrire une partie `Object N/content.xml` et ses entrées de
   manifeste. La lecture est déjà là (les plages des graphiques sont lues et réécrites) ; créer
   reste un chantier à part entière.

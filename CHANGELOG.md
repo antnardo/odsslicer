@@ -27,6 +27,11 @@ version (until 1.0, the API could change between minor versions).
 - **Frozen rows and columns**: `sheet.freeze_panes` is the first cell that scrolls, `"B2"` freezing
   the first row and the first column; `None` freezes nothing.
 
+- **Page layout and printing**: `sheet.page`, a `PageStyle` - paper, orientation, margins, scale or
+  number of pages to fit, centering, grid, headings, first page number, `header` and `footer` with
+  `{page}`-like fields (`HeaderFooter`); `sheet.print_ranges`; `page_break` on a row's or a column's
+  style. A sheet gets a page style of its own on the first write.
+
 ### Changed
 
 - **A number's displayed text has the separators of its locale**: the one its format names, else the
@@ -43,6 +48,8 @@ version (until 1.0, the API could change between minor versions).
 
 ### Fixed
 
+- **A sheet keeps its page layout when its style is written to**: setting `sheet.style.tab_color` or
+  `.visible` lost the page style the sheet printed with.
 - **A renamed sheet keeps its view**: its frozen panes, its zoom, and whether the document opens on
   it. `settings.xml` went on naming the old one. A deleted sheet's are forgotten.
 - **A part the package did not have is listed in its manifest** once written: `styles.xml` or
