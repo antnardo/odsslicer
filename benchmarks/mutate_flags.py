@@ -45,6 +45,36 @@ MUTATIONS = [
         "            self._package.touch(name)\n",
         "            pass\n",
     ),
+    (
+        "flag: a sheet's page layout",
+        "pages.py",
+        '        self._package.touch("styles.xml")\n',
+        "        pass\n",
+    ),
+    (
+        "flag: frozen panes",
+        "views.py",
+        '"3" if cols else "2")\n        self._package.touch("settings.xml")\n',
+        '"3" if cols else "2")\n',
+    ),
+    (
+        "flag: a renamed sheet's view",
+        "views.py",
+        "        if entries or active:\n",
+        "        if False:\n",
+    ),
+    (
+        "flag: a deleted sheet's view",
+        "views.py",
+        "        if said:\n",
+        "        if False:\n",
+    ),
+    (
+        "flag: a chart created",
+        "package.py",
+        "        self.touch(name)\n        return directory\n",
+        "        return directory\n",
+    ),
     # what the flags rely on
     (
         "touch_tag: a part matched by its tree's root",

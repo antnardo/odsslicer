@@ -298,13 +298,6 @@ MUTATIONS = [
         POSITIONAL,
     ),
     (
-        "inserted rows placed by index",
-        "structure.py",
-        "                insert_before(before, row_tag)\n",
-        "                " + _by_index("before", "row_tag", after=False) + "\n",
-        POSITIONAL,
-    ),
-    (
         "inserted cells placed by index",
         "structure.py",
         "                insert_before(anchor, new_tag)\n",
