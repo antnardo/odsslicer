@@ -235,7 +235,8 @@ class Sheet:
         moves with the copy, `$A$1` stays put), and style (see
         `Cell.style`'s setter - the destination points at the same
         underlying style as the source, forking its own private copy only
-        once something on it is actually changed) all come along. The
+        once something on it is actually changed) all come along, and
+        what the source lets one type (`Cell.validation`). The
         style is the one the source shows with, its column's default cell
         style if it has none of its own.
 

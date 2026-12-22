@@ -353,6 +353,20 @@ def _rows_after(last_row: "etree._Element | None", table: etree._Element) -> "li
     return found
 
 
+def _cell_element_at(table: etree._Element, row: int, col: int) -> "etree._Element | None":
+    """The element standing for (row, col) in `table`, past the grid too:
+    what the file says of a blank cell there. `None` past everything."""
+    for row_tag in _sheet_rows(table):
+        row -= _repeat(row_tag, _ROWS_REPEATED)
+        if row < 0:
+            for cell_tag in _row_cells(row_tag):
+                col -= _repeat(cell_tag, _COLUMNS_REPEATED)
+                if col < 0:
+                    return cell_tag
+            return None
+    return None
+
+
 def _insert_cells_at(row_tag: etree._Element, col: int, count: int) -> None:
     """Insert `count` blank cells before logical column `col` of `row_tag`,
     as one repeated element, keeping the row's full width if it was padded

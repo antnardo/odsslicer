@@ -17,6 +17,7 @@ import numpy as np
 
 if TYPE_CHECKING:
     from odsslicer.cell import Cell
+    from odsslicer.validation import Validation
 
 __all__ = ["ArrayValues"]
 
@@ -129,6 +130,18 @@ class ArrayValues:
     @property
     def formula_friendly(self) -> Any:
         return self.cell.formula_friendly
+
+    @property
+    def validation(self) -> "Validation | None":
+        return self.cell.validation
+
+    @validation.setter
+    def validation(self, value: "Validation | None") -> None:
+        """Put one rule on every cell of this selection, its relative
+        references counting from the first of them (see `Validation`)."""
+        cells = list(self._iter_cells())
+        if cells:
+            cells[0]._set_validation(value, cells)
 
     @property
     def cell(self) -> "Cell":

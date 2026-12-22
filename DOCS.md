@@ -32,6 +32,7 @@ sheet = table.sheet("Sheet1")
    - [Automatic unrolling of repeated and merged cells](#automatic-unrolling-of-repeated-and-merged-cells)
    - [Automatic sheet growth](#automatic-sheet-growth)
    - [Displayed text: how `.text` is produced on write](#displayed-text-how-text-is-produced-on-write)
+   - [Data validation and drop-down lists](#data-validation-and-drop-down-lists)
 3. [Files and sheets](#3-files-and-sheets)
    - [Creating a new file from scratch](#creating-a-new-file-from-scratch)
    - [Adding, renaming, reordering, deleting sheets](#adding-renaming-reordering-deleting-sheets)
@@ -505,6 +506,49 @@ that applies wins — except for dates and times, which try the second one first
    hours in full for a duration (`128:45:00`). For a date or time, that now means a cell
    formatted for another kind of value, such as a currency, which keeps its format.
 
+### Data validation and drop-down lists
+
+`Cell.validation` is what the cell lets a user type into it, a `Validation` — `None` if anything
+goes. Assign one to a cell or to a whole selection:
+
+```python
+from odsslicer import Validation
+
+sheet["B2:B40"].validation = Validation("list", choices=["yes", "no", "absent"])
+sheet["C2:C40"].validation = Validation("list", source="$Lists.$A$2:$A$20")   # entries kept in cells
+sheet["D2:D40"].validation = Validation("decimal", "between", 0, 20,
+                                        error_title="Mark", error_message="From 0 to 20")
+sheet["E2"].validation = Validation("date", ">=", dt.date(2026, 9, 1))
+sheet["F2"].validation = Validation("length", "<=", 40)                       # of the text typed
+sheet["G2"].validation = Validation("formula", formula="ISNUMBER(G2)")        # anything making it true
+sheet["H2"].validation = Validation(input_title="Note", input_message="Free text")
+
+sheet["B2"].validation.choices          # ('yes', 'no', 'absent')
+sheet["B2"].validation = None           # takes the rule off
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `"any"` (default), `"integer"`, `"decimal"`, `"date"`, `"time"`, `"length"`, `"list"`, `"formula"` |
+| `operator`, `value`, `value2` | `=`, `!=`, `<`, `<=`, `>`, `>=` with one value; `between`, `not between` with two, bounds included. A number, a date, a time, or a formula given as text (`"B4+1"`) |
+| `choices` or `source` | A list's entries: text and numbers, or the range holding them |
+| `formula` | What must be true, for the kind `"formula"` |
+| `allow_empty` | The cell may be emptied (`True`) |
+| `dropdown`, `sort_choices` | Show the button opening the list (`True`); list the entries in ascending order (`False`) |
+| `input_title`, `input_message` | Shown when the cell is selected |
+| `on_error` | What becomes of an entry refused: `"stop"` (default) rejects it, `"warning"` and `"information"` let the user keep it, `None` says nothing |
+| `error_title`, `error_message` | The message shown then |
+
+- A reference with no `$` counts from the first cell assigned to and moves with the others, as in a
+  formula filled down; read from a cell, it is the one that cell has. Anchor the `source` of a list:
+  `"A2:A9"` would slide down by one for each row.
+- It bears on what a user types: writing `.value` neither checks the rule nor removes it.
+- A `Validation` is a frozen record. To change one, give the cell another:
+  `cell.validation = dataclasses.replace(cell.validation, allow_empty=False)`.
+- A rule odsslicer cannot make sense of reads as the kind `"unknown"`, its text in `formula`; it
+  stays as it is in the file and cannot be assigned.
+- A cell prepared for typing is often blank and past the data: its rule is read there too.
+
 ---
 
 ## 3. Files and sheets
@@ -618,7 +662,8 @@ follow structural edits](#references-follow-structural-edits).
 
 `Sheet.copy(source, dest)` copies a cell or rectangular range onto `dest` (its top-left
 corner), like a spreadsheet's copy-paste — value, formula (with relative references shifted,
-`$A$1` stays put), and style all come along:
+`$A$1` stays put), style, and [what the cell lets one type](#data-validation-and-drop-down-lists)
+all come along:
 
 ```python
 sheet.copy("A1", "C1")           # single cell
@@ -1542,7 +1587,7 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   [References follow structural edits](#references-follow-structural-edits).
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
-- **Not covered:** data validation / drop-down lists, autofilters, frozen panes, sheet-level
+- **Not covered:** autofilters, frozen panes, sheet-level
   protection, row/column grouping, charts and embedded images — which structural edits keep
   where they belong, see above — page layout/printing.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the

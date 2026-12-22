@@ -26,12 +26,15 @@ from odsslicer.columns import _column_default_cell_style
 from odsslicer.datetimes import _comparable
 from odsslicer.formulas import _shift_odf_formula
 from odsslicer.gridxml import _STYLE_NAME
+from odsslicer.xmltree import qn, unset
 
 if TYPE_CHECKING:
     from odsslicer.cell import Cell
     from odsslicer.sheet import Sheet
 
 __all__: list[str] = []
+
+_VALIDATION_NAME = qn("table:content-validation-name")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,11 +86,23 @@ class _RangeCopy:
             for r in range(row0, row1 + 1)
         ]
 
+        # what the cells let one type goes with them, as in a spreadsheet: by
+        # name, a rule counting its references from the cell asking
+        validations = [
+            [sheet._cell(r, c).cell.get(_VALIDATION_NAME) for c in range(col0, col1 + 1)]
+            for r in range(row0, row1 + 1)
+        ]
+
         drow, dcol = dest_row0 - row0, dest_col0 - col0
         for i in range(n_rows):
             for j in range(n_cols):
                 target = sheet.rows[dest_row0 + i][dest_col0 + j]
                 _write(target, snapshot[i][j], target._style_name(), drow, dcol)
+                name = validations[i][j]
+                if name is None:
+                    unset(target.cell, _VALIDATION_NAME)
+                else:
+                    target.cell.set(_VALIDATION_NAME, name)
 
 
 def _compare(a: Any, b: Any, *, ascending: bool) -> int:

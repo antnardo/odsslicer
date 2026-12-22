@@ -16,9 +16,15 @@ version (until 1.0, the API could change between minor versions).
   consolidations, sparklines and form controls. The same edits were made by LibreOffice and
   compared; DOCS.md, "References follow structural edits", says what becomes of a range deleted
   whole.
+- **Data validation and drop-down lists**: `Cell.validation` reads what a cell lets one type, and
+  `sheet["B2:B40"].validation = Validation("list", choices=["yes", "no"])` writes it - lists, bounds
+  on numbers, dates, times and lengths, formulas, with their help and error messages. `Validation` is
+  exported from `odsslicer`.
 
 ### Changed
 
+- **`Sheet.copy` takes a cell's validation along**, as a spreadsheet's copy-paste does, and leaves
+  none where the source has none: a row copied down keeps its drop-down lists.
 - **`delete_sheet` removes what was laid on the sheet**: its filters and other database ranges,
   the pivot tables showing there, the validations no other sheet uses. They stayed in the file,
   pointing at a sheet that was gone. What reads the sheet from elsewhere is still left as it is.

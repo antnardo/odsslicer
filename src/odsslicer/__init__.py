@@ -41,6 +41,7 @@ from odsslicer.reader import ODSReader
 from odsslicer.selection import ArrayValues
 from odsslicer.sheet import Sheet
 from odsslicer.styles import Border, CellStyle, ColumnStyle, RowStyle, TableStyle
+from odsslicer.validation import Validation
 
 __all__ = [
     "FORMATS",
@@ -60,6 +61,7 @@ __all__ = [
     "RowStyle",
     "Sheet",
     "TableStyle",
+    "Validation",
     "find_libreoffice",
     "libreoffice_command",
     "libreoffice_environment",

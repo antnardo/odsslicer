@@ -37,6 +37,7 @@ from odsslicer.formulas import (
 )
 from odsslicer.selection import ArrayValues
 from odsslicer.styles import CellStyle
+from odsslicer.validation import Validation, _Validations
 from odsslicer.values import (
     _CALCEXT_VALUE_TYPE,
     _RAW_VALUE_ATTRIBUTES,
@@ -658,6 +659,27 @@ class Cell:
             # indentation at most, in a cell
             self.cell.insert(0, tag)
         Comment(tag).text = value
+
+    @property
+    def validation(self) -> "Validation | None":
+        """What this cell lets one type into it, a `Validation` - `None` if
+        anything goes. Writable: `cell.validation = Validation("list",
+        choices=["yes", "no"])` puts a drop-down list on it, `= None` takes
+        its rule off; a selection takes one for all its cells. It bears on
+        what a user types: writing `.value` neither checks nor removes it."""
+        if self.sheet is None or self.sheet.reader is None:
+            return None
+        return _Validations(self.sheet.reader).of(self)
+
+    @validation.setter
+    def validation(self, value: "Validation | None") -> None:
+        self._set_validation(value, [self])
+
+    def _set_validation(self, value: "Validation | None", cells: "list[Cell]") -> None:
+        """Put the rule `value` on `cells`, of which this one is the first."""
+        if self.sheet is None or self.sheet.reader is None:
+            raise RuntimeError(f"cell {self.address} has no owning ODSReader and cannot be validated")
+        _Validations(self.sheet.reader).assign(value, cells)
 
     @property
     def hyperlink(self) -> "str | None":

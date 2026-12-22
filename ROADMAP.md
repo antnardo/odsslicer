@@ -139,7 +139,7 @@ des features.
 
 ## Gaps identifiés — utiles mais plus de niche
 
-- Validation de données / listes déroulantes (`table:content-validations`).
+- ~~Validation de données / listes déroulantes~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - Filtres automatiques / plages de base de données (`table:database-ranges`).
 - Volets figés / vue scindée (config-items dans `settings.xml`).
 - Protection au niveau de la feuille entière (`table:protected` sur `table:table` — distinct de
@@ -218,9 +218,18 @@ gros des quatre : conception d'API avant code.
 
 - **Immédiat** : protection de la feuille (`table:protected` + `table:protection-key` sur
   `table:table`) — un attribut, une propriété.
-- **Contenu** : validations/listes déroulantes et filtres automatiques — une structure par
-  feuille, référencée par les cellules (`table:content-validation-name`) ; même forme de travail
-  que les tableaux croisés, déjà fait.
+- **Validations et listes déroulantes — fait** (2026-12-22, `validation.py`). `Cell.validation`
+  rend et reçoit un `Validation`, enregistrement figé ; une sélection en reçoit un pour toutes ses
+  cellules. Relu par LibreOffice (20 règles, une par genre et par option). Choix à savoir :
+  - un seul enregistrement, le genre en premier argument, plutôt qu'une classe par genre ou des
+    fabriques (`Validation.list(...)`) : le plus proche de `NumberFormatSpec` ;
+  - les références relatives partent de la première cellule de la sélection et se lisent depuis
+    la cellule interrogée, comme dans la boîte de dialogue ;
+  - une date s'écrit `DATE(2026;9;1)`, pas en nombre de jours, qui dépend de `table:null-date` ;
+  - `table:display-list="no"` pour cacher le bouton : la norme dit `none`, que LibreOffice ignore ;
+  - sans `table:error-message`, LibreOffice accepte tout en silence : l'élément est toujours écrit ;
+  - `Sheet.copy` emporte la règle, `Sheet.sort` non.
+- **Filtres automatiques** : `table:database-range`.
 - **Regroupement de lignes/colonnes** : `table:table-row-group` imbrique les lignes ; le
   chargement les trouve déjà (recherche récursive), mais insertion, suppression et bornes de
   groupe demandent du soin.
