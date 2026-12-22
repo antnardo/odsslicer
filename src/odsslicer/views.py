@@ -124,28 +124,27 @@ class _Views:
 
     def rename_sheet(self, old: str, new_name: str) -> None:
         """What is said of sheet `old` is said of `new_name`."""
-        for holder in _BY_SHEET:
-            for by_sheet in self._maps(holder):
-                entry = _named(by_sheet, _ENTRY, old)
-                if entry is not None:
-                    entry.set(_NAME, new_name)
-                    self._package.touch("settings.xml")
-        for item in self._active(old):
+        entries, active = self._entries(old), self._active(old)
+        for entry in entries:
+            entry.set(_NAME, new_name)
+        for item in active:
             item.text = new_name
+        if entries or active:
             self._package.touch("settings.xml")
 
     def drop_sheet(self, name: str) -> None:
         """Forget sheet `name`: another one added under it is a new sheet.
         The document opens on its first one if it did on that one."""
-        for holder in _BY_SHEET:
-            for by_sheet in self._maps(holder):
-                entry = _named(by_sheet, _ENTRY, name)
-                if entry is not None:
-                    remove(entry)
-                    self._package.touch("settings.xml")
-        for item in self._active(name):
-            remove(item)
+        said = [*self._entries(name), *self._active(name)]
+        for element in said:
+            remove(element)
+        if said:
             self._package.touch("settings.xml")
+
+    def _entries(self, sheet: str) -> "list[etree._Element]":
+        """What the lists by sheet say of `sheet`."""
+        found = (_named(by_sheet, _ENTRY, sheet) for holder in _BY_SHEET for by_sheet in self._maps(holder))
+        return [entry for entry in found if entry is not None]
 
     def _active(self, sheet: str) -> "list[etree._Element]":
         """The items saying the document opens on `sheet`."""
@@ -178,7 +177,6 @@ class _Views:
             nsmap = {"ooo": "http://openoffice.org/2004/office"}
             view_settings = etree.SubElement(office, qn("config:config-item-set"), nsmap=nsmap)
             view_settings.set(_NAME, "ooo:view-settings")
-            office.insert(0, view_settings)
         views = _ensure(view_settings, "config:config-item-map-indexed", "Views")
         entry = child(views, _ENTRY)
         if entry is None:

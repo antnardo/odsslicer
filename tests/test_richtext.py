@@ -78,9 +78,10 @@ def test_blank_lines_are_kept(sheet, tmp_path):
     assert reread(sheet, tmp_path)["A1"].runs == [TextRun("\n\n"), TextRun("x\n", bold=True)]
 
 
-def test_no_run_empties_the_cell(sheet):
+@pytest.mark.parametrize("nothing", [[], [""], [TextRun("", bold=True)]])
+def test_no_run_empties_the_cell(sheet, nothing):
     sheet["A1"].runs = ["x"]
-    sheet["A1"].runs = []
+    sheet["A1"].runs = nothing
     assert (sheet["A1"].value, sheet["A1"].is_empty) == (None, True)
 
 
@@ -139,14 +140,18 @@ def test_nested_spans_and_inherited_styles_add_up(tmp_path):
         '<style:text-properties fo:color="#00ff00"/></style:style>'
         '<style:style style:name="T3" style:family="text">'
         '<style:text-properties fo:font-weight="normal"/></style:style>'
+        '<style:style style:name="T4" style:family="text" style:parent-style-name="T1">'
+        '<style:text-properties fo:font-weight="normal" fo:font-style="italic"/></style:style>'
     )
     inner = '<text:span text:style-name="T3">c</text:span>'
-    text = f'<text:p>a<text:span text:style-name="T2">b{inner}d</text:span></text:p>'
+    text = f'<text:p>a<text:span text:style-name="T2">b{inner}d</text:span>'
+    text += '<text:span text:style-name="T4">e</text:span></text:p>'
     assert cell_holding(tmp_path, text, styles).runs == [
         TextRun("a"),
         TextRun("b", bold=True, font_color="#00ff00"),
         TextRun("c", bold=False, font_color="#00ff00"),
         TextRun("d", bold=True, font_color="#00ff00"),
+        TextRun("e", bold=False, italic=True),
     ]
 
 
@@ -204,6 +209,9 @@ def test_hyperlink_on_a_rich_text_links_every_piece(sheet):
     sheet["A1"].hyperlink = URL
     assert sheet["A1"].runs == [TextRun("a ", hyperlink=URL), TextRun("b", bold=True, hyperlink=URL)]
     assert sheet["A1"].hyperlink == URL
+    # of a span within a link, LibreOffice shows nothing
+    links = descendants(sheet["A1"].cell, "text:a")
+    assert not [span for link in links for span in descendants(link, "text:span")]
     sheet["A1"].hyperlink = None
     assert sheet["A1"].runs == [TextRun("a "), TextRun("b", bold=True)]
 
@@ -226,3 +234,29 @@ def test_libreoffice_keeps_the_runs(sheet, tmp_path):
     assert (
         ODSReader(convert_with_libreoffice(tmp_path / "a.ods", "ods", out)).sheet("Data")["A1"].runs == runs
     )
+
+
+@pytest.mark.parametrize(
+    ("position", "look"),
+    [
+        ("33% 58%", {"superscript": True}),
+        ("-33% 58%", {"subscript": True}),
+        ("super", {"superscript": True}),
+        ("0% 100%", {"superscript": False, "subscript": False}),
+    ],
+)
+def test_text_position_is_read_as_a_height_too(tmp_path, position, look):
+    style = BOLD.replace('fo:font-weight="bold"', f'style:text-position="{position}"')
+    text = '<text:p><text:span text:style-name="T1">a</text:span></text:p>'
+    assert cell_holding(tmp_path, text, style).runs == [TextRun("a", **look)]
+
+
+def test_look_of_nested_spans_is_not_taken_for_that_of_one(tmp_path):
+    styles = BOLD + BOLD.replace("T1", "T2").replace('fo:font-weight="bold"', 'fo:font-style="italic"')
+    inner = '<text:span text:style-name="T2">a</text:span>'
+    cell = cell_holding(
+        tmp_path, f'<text:p><text:span text:style-name="T1">{inner}</text:span></text:p>', styles
+    )
+    runs = cell.runs
+    cell.runs = runs
+    assert cell.runs == runs == [TextRun("a", bold=True, italic=True)]

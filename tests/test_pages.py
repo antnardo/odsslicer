@@ -230,3 +230,37 @@ def test_libreoffice_prints_the_pages_asked_for(reader, tmp_path, libreoffice_ex
     )
     assert layout.get(qn("style:scale-to-Y")) == "1"
     assert any(e.get(qn("style:name")) == sheet.page.name for e in descendants(tree, "style:master-page"))
+
+
+def test_fitting_the_other_way_undoes_the_scale_to_a_number_of_pages(page):
+    page._write_attrs("style:page-layout-properties", {"style:scale-to-pages": "3"})
+    page.fit_height = 1
+    assert page._resolve("style:page-layout-properties", "style:scale-to-pages") is None
+    assert (page.fit_height, page.scale) == (1, None)
+
+
+def test_own_page_style_does_not_keep_the_name_shown_for_the_other(page):
+    page._master().set(qn("style:display-name"), "Default")
+    page.grid = True
+    assert page._master().get(qn("style:display-name")) is None
+
+
+def test_elements_the_styles_lack_are_put_in_their_order(reader, page):
+    root = reader.styles_data.getroot()
+    root.remove(child(root, "office:automatic-styles"))
+    page.grid = True
+    tags = [element.tag for element in root]
+    assert tags.index(qn("office:automatic-styles")) < tags.index(qn("office:master-styles"))
+    layout = page._layout()
+    layout.remove(child(layout, "style:page-layout-properties"))
+    layout.append(new("style:header-style"))
+    page.grid = True
+    assert layout[0].tag == qn("style:page-layout-properties")
+
+
+def test_header_taken_off_is_not_displayed(page):
+    page.header = "Title"
+    page.header = None
+    assert page.header is None
+    # else LibreOffice keeps an empty line for it
+    assert child(page._master(), "style:header").get(qn("style:display")) == "false"

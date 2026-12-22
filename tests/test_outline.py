@@ -6,7 +6,7 @@ import pytest
 
 from conftest import requires_soffice
 from odsslicer import ODSReader, OutlineGroup
-from odsslicer.xmltree import elements, local_name, parse, qn
+from odsslicer.xmltree import elements, local_name, new, parse, qn
 
 VISIBILITY = qn("table:visibility")
 
@@ -285,3 +285,34 @@ def test_libreoffice_reads_groups_titles_and_hidden_rows(sheet, tmp_path, libreo
     table = next(tree.iter(qn("table:table")))
     assert shape(table).startswith("T[1 2] G-[3h 4h 5h] 6 G[7 8] 9h")
     assert shape(table, "column").startswith(". G[. .] .")
+
+
+def test_group_in_a_group_of_the_same_rows_goes_first(sheet):
+    """LibreOffice nests a second group in one of the same rows."""
+    sheet.group_rows("3:5")
+    outer = next(sheet.table.iter(qn("table:table-row-group")))
+    inner = new("table:table-row-group")
+    for row in list(outer):
+        inner.append(row)
+    outer.append(inner)
+    sheet.group_rows("3:5", collapsed=True)
+    assert shape(sheet.table) == "1 2 G[G-[3h 4h 5h]] 6 7 8 9"
+    sheet.ungroup_rows("3:5")
+    assert shape(sheet.table) == "1 2 G[3 4 5] 6 7 8 9"
+    assert sheet.row_groups[0].collapsed is False
+
+
+def test_unfolding_leaves_the_rows_a_filter_hides(sheet):
+    sheet.group_rows("2:4", collapsed=True)
+    sheet.rows[2][0].cell.getparent().set(VISIBILITY, "filter")
+    sheet.group_rows("2:4")
+    assert [sheet.row_style(row).visible for row in range(1, 4)] == [True, False, True]
+
+
+def test_group_takes_its_columns_out_of_a_definition_of_many(sheet):
+    definitions = list(sheet.table.iter(qn("table:table-column")))
+    for definition in definitions[1:]:
+        sheet.table.remove(definition)
+    definitions[0].set(qn("table:number-columns-repeated"), "9")
+    sheet.group_columns("C:D")
+    assert shape(sheet.table, "column") == ". . G[. .] . . . . ."

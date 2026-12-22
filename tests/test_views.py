@@ -155,3 +155,27 @@ def test_every_view_is_frozen(reader):
 def test_anything_but_one_cell_is_refused(reader, value, error):
     with pytest.raises(error, match="freeze_panes"):
         reader.sheet("Data").freeze_panes = value
+
+
+@pytest.mark.parametrize("edit", ["rename", "delete"])
+@pytest.mark.parametrize("said", ["Tables", "ActiveTable"])
+def test_sheet_named_once_in_the_settings_is_followed_there(reader, tmp_path, edit, said):
+    reader.sheet("Other").freeze_panes = "B2"
+    settings = reader.settings_data.getroot()
+    for element in list(settings.iter(qn("config:config-item"), qn("config:config-item-map-named"))):
+        if named(element) in ("Tables", "ScriptConfiguration", "ActiveTable") and named(element) != said:
+            element.getparent().remove(element)
+    for item in settings.iter(qn("config:config-item")):
+        if named(item) == "ActiveTable":
+            item.text = "Other"
+    reader.save(tmp_path / "a.ods")
+    again = ODSReader(tmp_path / "a.ods")
+    if edit == "rename":
+        again.rename_sheet("Other", "New")
+    else:
+        again.delete_sheet("Other")
+    again.save(tmp_path / "b.ods")
+    with zipfile.ZipFile(tmp_path / "b.ods") as package:
+        settings = package.read("settings.xml").decode()
+    assert ">Other<" not in settings and '"Other"' not in settings
+    assert (">New<" in settings or '"New"' in settings) is (edit == "rename")
