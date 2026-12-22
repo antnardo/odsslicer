@@ -471,13 +471,14 @@ that applies wins — except for dates and times, which try the second one first
    fmt = NumberFormat.create(table, NumberFormatSpec("currency", 2, currency_symbol="$", grouping=True))
    sheet["A1"].style.number_format = fmt
    sheet["A1"].value = 1234.5
-   sheet["A1"].text                     # "1,234.50 $" — read from the real format, not guessed
+   sheet["A1"].text                     # "1 234,50 $" in a French document — read from the real format, not guessed
    ```
 
-   This layer uses a plain `.`/`,` decimal/grouping convention — a `NumberFormat` doesn't
-   capture the document's actual locale. Real spreadsheet applications recompute the display
-   text from the format on open anyway, so this cached text mostly matters to `odsslicer`'s
-   own `.text` reads.
+   The separators are those of the format's locale, the document's if it names none, as
+   LibreOffice shows them — a no-break space between thousands in French, `'` in Switzerland — and
+   `1,234.50` for a language outside its table. Real spreadsheet applications recompute the
+   display text from the format on open anyway, so this cached text mostly matters to
+   `odsslicer`'s own `.text` reads.
 
    A date or time goes to this layer first: its format gives its layout in full, and every
    date written into a cell with no format gets one (see [`Cell.value` and
@@ -1612,12 +1613,9 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   [References to other workbooks](#references-to-other-workbooks).
 - **Named ranges and 3D references** (`Sheet1:Sheet3.A1`) aren't translated by the friendly
   formula syntax — write them in ODF's bracket syntax directly (the `[` escape hatch).
-- **Displayed-text locale, for numbers.** A date or time written into a cell with no number
-  format does get the standard format of the document's locale (see [Displayed
-  text](#displayed-text-how-text-is-produced-on-write)), but the layer that reads a
-  `NumberFormat` renders numbers with a fixed `.`/`,` convention: it doesn't read the
-  format's own `number:language`/`number:country`, so a number's separators may differ from
-  the rest of the document. Real applications recompute display text on open.
+- **A number in a cell with no number format** shows as Python writes it, `1234.5`, unless another
+  cell of the document gives an example to follow (see [Displayed
+  text](#displayed-text-how-text-is-produced-on-write)). Real applications recompute it on open.
 - **A range over several sheets does not follow structural edits** (`$Jan.A1:$Mar.B9`), nor do
   the arrows LibreOffice's Detective draws. Everything else that names cells does — see
   [References follow structural edits](#references-follow-structural-edits).

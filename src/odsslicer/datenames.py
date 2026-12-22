@@ -15,8 +15,8 @@ and `MMM`, and `D MMMM` and `D MMM`, the month next to a day, which some
 languages decline: Polish "września" where the month alone is "wrzesień". A
 language's names are those of its first locale in `dateformats`, and the
 table records a locale apart only where they differ: Austrian German's
-"Jänner". The decimal separator, which does depend on the country - `.` in
-de-CH, `,` in de-DE - is LibreOffice's for each locale. A language the table
+"Jänner". The decimal separator, which does depend on the country, is
+`separators`'. A language the table
 lacks has no names: a date in a format naming days or months then shows in
 ISO 8601, as does a document with no language.
 
@@ -26,7 +26,7 @@ date.
 
 from dataclasses import dataclass
 
-from odsslicer.dateformats import _STANDARD_FORMATS
+from odsslicer.separators import _separators
 
 __all__: list[str] = []
 
@@ -399,32 +399,6 @@ _LOCALE_NAMES: "dict[str, tuple[str, str, str, str, str, str]]" = {
         "Jän|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez",
     ),
 }
-_POINT_LOCALES = frozenset(
-    {
-        "de-CH",
-        "en-AU",
-        "en-CA",
-        "en-GB",
-        "en-IE",
-        "en-IN",
-        "en-NZ",
-        "en-US",
-        "en-ZA",
-        "es-MX",
-        "es-PE",
-        "fr-CH",
-        "he-IL",
-        "hi-IN",
-        "it-CH",
-        "ja-JP",
-        "ko-KR",
-        "ms-MY",
-        "th-TH",
-        "zh-CN",
-        "zh-HK",
-        "zh-TW",
-    }
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -451,8 +425,6 @@ def _date_names(language: "str | None", country: "str | None") -> "_DateNames | 
     entry = _LOCALE_NAMES.get(locale) or _NAMES.get(language)
     if entry is None:
         return None
-    if locale not in _STANDARD_FORMATS:  # the language's first country's
-        locale = next(code for code in _STANDARD_FORMATS if code.startswith(f"{language}-"))
     days, short_days, months, short_months, with_day, short_with_day = (
         tuple(names.split("|")) for names in entry
     )
@@ -463,5 +435,5 @@ def _date_names(language: "str | None", country: "str | None") -> "_DateNames | 
         short_months,
         with_day,
         short_with_day,
-        "." if locale in _POINT_LOCALES else ",",
+        _separators(language, country).decimal,
     )

@@ -12,9 +12,8 @@ locale and all. Two ways get close, tried in this order for each type:
   around a percentage, a date pattern), and the new value is shown the same
   way (`_DisplayText`);
 - **by format**: the cell's own number format, read element by element
-  (`_render_number_from_format`, `_render_date_time_from_format`) - exact
-  for a date or a time, approximate for a number, whose separators the
-  format does not say.
+  (`_render_number_from_format`, `_render_date_time_from_format`), in
+  the locale it names, or the document's.
 
 Until 1.0's audit, `Cell` held the first as eleven methods, some 220 lines,
 and `styles` the second; both answer one question, which no other part of
@@ -47,6 +46,7 @@ from odsslicer.datetimes import (
     _parse_time_value,
 )
 from odsslicer.numberformat import _DATE_TIME_COMPONENT_NAMES, _TIME_OF_DAY_COMPONENT_NAMES, _part
+from odsslicer.separators import _separators
 from odsslicer.xmltree import elements, following, preceding, qn, text
 
 if TYPE_CHECKING:
@@ -323,10 +323,8 @@ def _render_number_from_format(number_format: "NumberFormat | None", value: floa
     example (see `_DisplayText._number`). `None` if `number_format`
     isn't a `"number"`/`"percentage"`/`"currency"` family.
 
-    Renders with a plain `.`/`,` (decimal/grouping) convention - the
-    document's actual locale isn't captured by `NumberFormat` - so this
-    is only ever tried as a fallback once no example cell is available to
-    learn the real locale-specific separators from. The rest of the text is
+    Its separators are those of the format's locale, the document's if it
+    names none (see `separators`). The rest of the text is
     the format's own, in its order: the text around a percentage's sign or
     a currency's symbol, where a space before either was taken for granted,
     `50 %` for the `50%` of an en-US format (issue #17)."""
@@ -334,7 +332,8 @@ def _render_number_from_format(number_format: "NumberFormat | None", value: floa
         return None
     scale = 100 if number_format.family == "percentage" else 1
     decimals = number_format.decimal_places or 0
-    rendered = f"{value * scale:,.{decimals}f}" if number_format.grouping else f"{value * scale:.{decimals}f}"
+    separators = _separators(*_format_locale(number_format))
+    rendered = separators.number(value * scale, decimals, grouped=bool(number_format.grouping))
     parts = []
     for component in elements(number_format._tag):
         if _part(component) == "number":
@@ -449,8 +448,8 @@ def _render_date_time_from_format(
 
 
 def _format_locale(number_format: "NumberFormat") -> "tuple[str | None, str | None]":
-    """The language and country `number_format` names its days and months
-    in: its own, else the document's."""
+    """The language and country `number_format` shows its values in: its
+    own, else the document's."""
     tag = number_format._tag
     language = tag.get(qn("number:language"))
     if language:

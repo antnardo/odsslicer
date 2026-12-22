@@ -27,6 +27,10 @@ version (until 1.0, the API could change between minor versions).
 
 ### Changed
 
+- **A number's displayed text has the separators of its locale**: the one its format names, else the
+  document's, as dates already did. `.text` of a number just written with a format, and no other cell
+  to take example from, reads `1 234,50 €` in a French document, with no-break spaces, where it read
+  `1,234.50 €`. `.value` is what it was.
 - **`Sheet.copy` takes a cell's validation along**, as a spreadsheet's copy-paste does, and leaves
   none where the source has none: a row copied down keeps its drop-down lists.
 - **`delete_sheet` removes what was laid on the sheet**: its filters and other database ranges,

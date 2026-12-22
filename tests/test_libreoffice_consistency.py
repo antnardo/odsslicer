@@ -49,6 +49,7 @@ from conftest import (
     with_chart,
 )
 from odsslicer import Border, NumberFormat, NumberFormatSpec, ODSReader, Validation
+from odsslicer.xmltree import qn
 
 
 @requires_soffice
@@ -1337,3 +1338,21 @@ def test_libreoffice_keeps_validations_filter_and_protection(tmp_path):
     assert {address: saved[address].validation for address in rules} == rules
     assert saved.autofilter == "A1:C3"
     assert saved.protection == protection
+
+
+@requires_soffice
+def test_libreoffice_shows_grouped_numbers_as_odsslicer_writes_them(tmp_path):
+    reader = ODSReader.new()
+    sheet = reader.sheet("Sheet1")
+    for row, locale in enumerate(["fr-FR", "de-DE", "de-CH", "en-US", "en-IN", None]):
+        fmt = NumberFormat.create(reader, NumberFormatSpec("number", 2, grouping=True))
+        if locale is not None:
+            language, country = locale.split("-")
+            fmt._tag.set(qn("number:language"), language)
+            fmt._tag.set(qn("number:country"), country)
+        sheet[row, 0].style.number_format = fmt
+        sheet[row, 0].value = -1234567.5
+    reader.save(tmp_path / "numbers.ods")
+    (tmp_path / "out").mkdir()
+    shown = libreoffice_shows(tmp_path / "numbers.ods", tmp_path / "out")
+    assert [row[0] for row in shown] == [cells[0].text for cells in sheet]

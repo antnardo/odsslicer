@@ -90,7 +90,7 @@ def test_number_inference_falls_through_to_the_real_format_when_it_cannot_reprod
     xmltree.set_text(first(cell.cell, "text:p"), "deux cents")  # not a model our regex can parse
     cell.__init__(cell.cell, row=cell.row, col=cell.col, sheet=cell.sheet)  # refresh the cache
     cell.value = 0.75
-    assert cell.text == "75.00 %"
+    assert cell.text == "75,00 %"  # the document is French
 
 
 # ---------------------------------------------------------------------------
@@ -107,7 +107,7 @@ def test_number_display_reads_the_real_format_with_no_example_anywhere():
     )
     s["A1"].style.number_format = fmt  # no prior .value write - a truly virgin cell
     s["A1"].value = 1234.5
-    assert s["A1"].text == "1,234.50 $"
+    assert s["A1"].text == "1\xa0234,50 $"  # the blank document is French
 
 
 def test_percentage_display_reads_the_real_format_with_no_example_anywhere():
@@ -116,7 +116,7 @@ def test_percentage_display_reads_the_real_format_with_no_example_anywhere():
     fmt = NumberFormat.create(r, NumberFormatSpec("percentage", decimal_places=1))
     s["A1"].style.number_format = fmt
     s["A1"].value = 0.256
-    assert s["A1"].text == "25.6 %"
+    assert s["A1"].text == "25,6 %"
 
 
 def test_date_display_reads_the_real_format_with_no_example_anywhere():
@@ -573,4 +573,4 @@ def test_the_text_of_a_percentage_follows_its_format(tmp_path):
     xml = "<table:table-column/>" + table_row('<table:table-cell table:style-name="pct"/>')
     r = ODSReader(ods_with_sheet(tmp_path / "pct.ods", xml, styles))
     r.sheet("Sheet1")["A1"].value = 0.5
-    assert r.sheet("Sheet1")["A1"].text == "50.00%"
+    assert r.sheet("Sheet1")["A1"].text == "50,00%"

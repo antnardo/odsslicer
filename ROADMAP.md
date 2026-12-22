@@ -161,7 +161,11 @@ des features.
 Quatre points relevés en relisant la section « Known limitations », avec leur coût estimé.
 Rien n'est engagé : noté pour décider plus tard.
 
-### 1. Séparateurs des nombres selon la locale — toujours vrai, et asymétrique
+### 1. Séparateurs des nombres selon la locale — **fait** (2026-12-22)
+
+`separators.py` : la table relevée dans LibreOffice 26.8 pour les 67 locales de `dateformats`
+(espace insécable U+00A0 en français, apostrophe en Suisse, groupes de deux en Inde). Reste le
+nombre sans aucun format ni exemple, écrit `str(value)`. L'analyse d'avant :
 
 Vérifié dans le code le 2026-10-01 : la limitation est exacte, mais seulement pour les
 **nombres**. Les dates et heures lisent bien `number:language`/`number:country` du format, et
