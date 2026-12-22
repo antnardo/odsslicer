@@ -7,6 +7,8 @@ version (until 1.0, the API could change between minor versions).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-22
+
 ### Added
 
 - **Everything that names cells follows a structural edit**, where only formulas and charts did:
@@ -971,7 +973,8 @@ typed cell values (text, number, percentage, currency, date, time, boolean), for
 repeated and merged cells handled, plus basic value writing (`cell.value = ...`,
 `ODSReader.save()`).
 
-[Unreleased]: https://github.com/antnardo/odsslicer/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/antnardo/odsslicer/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/antnardo/odsslicer/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/antnardo/odsslicer/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/antnardo/odsslicer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/antnardo/odsslicer/compare/v0.16.1...v1.0.0

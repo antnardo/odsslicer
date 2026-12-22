@@ -121,7 +121,7 @@ pytest
 
 The suite - one file per module, `tests/test_<module>.py` - covers every feature above plus
 regression tests for the bugs fixed along the way; it runs on every push/PR via
-[GitHub Actions](https://github.com/antnardo/odsslicer/blob/master/.github/workflows/ci.yml) across Python 3.10 to 3.13.
+[GitHub Actions](https://github.com/antnardo/odsslicer/blob/master/.github/workflows/ci.yml) across Python 3.10 to 3.14.
 
 `tests/test_wild_files.py` confronts the API with real-world files written by *other*
 generators — Excel 16, a 2012-era LibreOffice 3.5, recent LibreOffice on Linux and Windows,
