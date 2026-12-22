@@ -85,6 +85,12 @@ _COLUMN = qn("table:table-column")
 _COLUMN_GROUPS = frozenset(
     qn(name) for name in ("table:table-columns", "table:table-header-columns", "table:table-column-group")
 )
+_GROUPS = (qn("table:table-row-group"), qn("table:table-column-group"))
+_TITLES = (qn("table:table-header-rows"), qn("table:table-header-columns"))
+_COLUMN_LEVEL = (_COLUMN, *_COLUMN_GROUPS)
+_VISIBILITY = qn("table:visibility")
+# whether a group shows its rows, or is folded
+_DISPLAY = qn("table:display")
 # what `_holds_content` reads, see there
 _VALUE_TYPE = qn("office:value-type")
 _VALUE = qn("office:value")
@@ -404,3 +410,54 @@ def _delete_cell_at(row_tag: etree._Element, col: int) -> None:
             remove(cell_tag)
             return
         position += _repeat(cell_tag, _COLUMNS_REPEATED)
+
+
+def _climb_out(last: etree._Element) -> etree._Element:
+    """What to put after a row, or a column definition, `last`, one that no
+    group holds: `last`, or the outermost of the groups and titles it is in,
+    which it must be the last of."""
+    while (parent := last.getparent()) is not None and parent.tag in (*_GROUPS, *_TITLES):
+        last = parent
+    return last
+
+
+def _place(
+    new_elements: "list[etree._Element]",
+    previous: "etree._Element | None",
+    following: "etree._Element | None",
+    table: etree._Element,
+) -> None:
+    """Put the rows, or column definitions, `new_elements` in `table` between
+    `previous` and `following`, the ones next to them, on the side of the
+    groups and titles LibreOffice puts them (see `outline`): after an open
+    group, in it; after a folded one, or the titles, out of them; before
+    any, out of it. Between the rows of a folded group, they are folded too."""
+    if previous is not None:
+        while (parent := previous.getparent()) is not None:
+            folded = parent.tag in _GROUPS and parent.get(_DISPLAY) == "false"
+            within = next(previous.itersiblings(*_ROW_LEVEL, *_COLUMN_LEVEL), None) is not None
+            if within or not (folded or parent.tag in _TITLES):
+                break
+            previous = parent
+        _insert_chain(previous, new_elements)
+    elif following is not None:
+        while (parent := following.getparent()) is not None and parent is not table:
+            following = parent
+        for element in new_elements:
+            insert_before(following, element)
+    else:
+        for element in new_elements:
+            table.append(element)
+    if any(group.get(_DISPLAY) == "false" for group in new_elements[0].iterancestors(*_GROUPS)):
+        for element in new_elements:
+            element.set(_VISIBILITY, "collapse")
+
+
+def _remove_with_empty_groups(element: etree._Element, table: etree._Element) -> None:
+    """Take the row, or column definition, `element` out of `table`, and the
+    groups and titles it was the last in: ODF wants one at least in each."""
+    parent = element.getparent()
+    remove(element)
+    while parent is not None and parent is not table and not elements(parent):
+        element, parent = parent, parent.getparent()
+        remove(element)

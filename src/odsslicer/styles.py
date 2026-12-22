@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cas
 
 from lxml import etree
 
+from odsslicer.gridxml import _VISIBILITY
 from odsslicer.numberformat import (
     NumberFormat,
 )
@@ -517,14 +518,6 @@ class _SheetPartStyle:
                 props.set(qn(attribute), raw)
 
 
-def _visible(raw: "str | None") -> bool:
-    return raw in (None, "visible")
-
-
-def _visibility(value: bool) -> str:  # noqa: FBT001 - the value, not a flag
-    return "visible" if value else "collapse"
-
-
 def _page_break(element: str, doc: str) -> "_StyleProperty[bool, bool]":
     return _flag(element, "fo:break-before", "page", "auto", doc)
 
@@ -535,10 +528,10 @@ class RowStyle(_SheetPartStyle):
     `style:parent-style-name` in practice). Look up via
     `Sheet.row_style(row)`, not directly.
 
-    Writable: setting `.height`/`.optimal_height`/`.visible` forks the row
+    Writable: setting `.height`/`.optimal_height`/`.page_break` forks the row
     its own private automatic style on first use (see
     `Sheet._ensure_row_style`), carrying over whatever the row's current
-    style already had (all 3 properties come from one single style tag,
+    style already had (all these properties come from one single style tag,
     not a chain, so nothing here is resolved independently)."""
 
     _OWNER = "Sheet/row"
@@ -562,9 +555,26 @@ class RowStyle(_SheetPartStyle):
         _ROW, "style:use-optimal-row-height", "true", "false", "The row's height follows its content."
     )
     page_break = _page_break(_ROW, "The row starts a new page when the sheet prints.")
-    visible = _StyleProperty(
-        _ROW, "table:visibility", _visible, _visibility, "The row is shown: hidden when `False`."
-    )
+
+    @property
+    def visible(self) -> bool:
+        """The row is shown: hidden when `False`, by hand, in a folded group or by a filter.
+        ODF says so on the row itself, not in its style, where until 1.1
+        this was read and written - and no spreadsheet looked."""
+        tag = self._sheet._row_tag(cast(int, self._row)) if self._owned() else None
+        return tag is None or tag.get(_VISIBILITY) in (None, "visible")
+
+    @visible.setter
+    def visible(self, value: bool) -> None:
+        if not self._owned():
+            raise RuntimeError(f"style {self.name!r} has no owning {self._OWNER} and cannot be written to")
+        if value == self.visible:
+            return
+        tag = self._sheet._own_row_tag(cast(int, self._row))
+        if value:
+            unset(tag, _VISIBILITY)
+        else:
+            tag.set(_VISIBILITY, "collapse")
 
     @property
     def height(self) -> "str | None":
@@ -585,7 +595,7 @@ class ColumnStyle(_SheetPartStyle):
     column's `table:style-name` - no inheritance chain. Look up via
     `Sheet.column_style(col)`, not directly.
 
-    Writable: setting `.width`/`.visible` forks the column its own private
+    Writable: setting `.width`/`.page_break` forks the column its own private
     automatic style on first use (see `Sheet._ensure_column_style`),
     carrying over whatever the column's current style already had."""
 
@@ -608,9 +618,26 @@ class ColumnStyle(_SheetPartStyle):
 
     width = _text(_COLUMN, "style:column-width", 'The column\'s width, with its unit: `"2.258cm"`.')
     page_break = _page_break(_COLUMN, "The column starts a new page when the sheet prints.")
-    visible = _StyleProperty(
-        _COLUMN, "table:visibility", _visible, _visibility, "The column is shown: hidden when `False`."
-    )
+
+    @property
+    def visible(self) -> bool:
+        """The column is shown: hidden when `False`, by hand, in a folded group.
+        ODF says so on the column itself, not in its style, where until 1.1
+        this was read and written - and no spreadsheet looked."""
+        tag = self._sheet._column_tag(cast(int, self._col)) if self._owned() else None
+        return tag is None or tag.get(_VISIBILITY) in (None, "visible")
+
+    @visible.setter
+    def visible(self, value: bool) -> None:
+        if not self._owned():
+            raise RuntimeError(f"style {self.name!r} has no owning {self._OWNER} and cannot be written to")
+        if value == self.visible:
+            return
+        tag = self._sheet._own_column_tag(cast(int, self._col))
+        if value:
+            unset(tag, _VISIBILITY)
+        else:
+            tag.set(_VISIBILITY, "collapse")
 
     def __repr__(self) -> str:
         return f"ColumnStyle(name={self.name!r}, width={self.width!r})"

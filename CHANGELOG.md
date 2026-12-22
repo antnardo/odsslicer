@@ -27,6 +27,9 @@ version (until 1.0, the API could change between minor versions).
 - **Frozen rows and columns**: `sheet.freeze_panes` is the first cell that scrolls, `"B2"` freezing
   the first row and the first column; `None` freezes nothing.
 
+- **Groups of rows and columns**: `sheet.group_rows("3:8", collapsed=True)`, `ungroup_rows`,
+  `row_groups` - a list of `OutlineGroup` - and the same for columns; `sheet.title_rows` and
+  `sheet.title_columns`, printed again on every page.
 - **Page layout and printing**: `sheet.page`, a `PageStyle` - paper, orientation, margins, scale or
   number of pages to fit, centering, grid, headings, first page number, `header` and `footer` with
   `{page}`-like fields (`HeaderFooter`); `sheet.print_ranges`; `page_break` on a row's or a column's
@@ -34,6 +37,7 @@ version (until 1.0, the API could change between minor versions).
 
 ### Changed
 
+- A value written to `visible` of a row or a column now takes effect: see "Fixed".
 - **A number's displayed text has the separators of its locale**: the one its format names, else the
   document's, as dates already did. `.text` of a number just written with a format, and no other cell
   to take example from, reads `1 234,50 €` in a French document, with no-break spaces, where it read
@@ -48,6 +52,12 @@ version (until 1.0, the API could change between minor versions).
 
 ### Fixed
 
+- **`row_style(r).visible` and `column_style(c).visible` hide the row or the column**: they were read
+  and written in its style, where no spreadsheet looks, so that a "hidden" row showed, and one
+  hidden in LibreOffice, by hand or by a filter, read as visible.
+- **A row or column inserted next to a group or to the print titles lands on the side LibreOffice puts
+  it**: in a group when right after it, out of it when before, never in the titles from either end.
+  Data written below a group no longer joins it, and a group deleted whole leaves no empty element.
 - **A sheet keeps its page layout when its style is written to**: setting `sheet.style.tab_color` or
   `.visible` lost the page style the sheet printed with.
 - **A renamed sheet keeps its view**: its frozen panes, its zoom, and whether the document opens on

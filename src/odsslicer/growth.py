@@ -23,6 +23,7 @@ from odsslicer.gridxml import (
     _FULL_HEIGHTS,
     _ROWS_REPEATED,
     _cells_between,
+    _climb_out,
     _delete_cell_at,
     _empty_row,
     _give_back,
@@ -95,6 +96,8 @@ class _Growth:
                 sheet.n_rows += 1
             previous = row_tag
         template = _empty_row(sheet.n_cols)
+        if previous is not None and sheet.n_rows < n_rows:
+            previous = _climb_out(previous)  # data written below a group is not in it
         # each new row right after the one before, never by index (see
         # `_insert_chain`)
         while sheet.n_rows < n_rows:

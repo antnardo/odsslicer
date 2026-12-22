@@ -64,6 +64,7 @@ Each line links to the detailed section (with examples) in [DOCS.md](https://git
 | | [Protect a sheet](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#protecting-a-sheet) — password, actions left allowed | `sheet.protect("secret")` |
 | | [Freeze rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#frozen-rows-and-columns) — what stays on screen | `sheet.freeze_panes = "B2"` |
 | | [Page layout](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#page-layout-and-printing) — paper, margins, scale, headers, print ranges, page breaks | `sheet.page.fit_width = 1` |
+| | [Group and hide rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#grouping-and-hiding-rows-and-columns) — nested, folded or not; print titles | `sheet.group_rows("3:8", collapsed=True)` |
 | **Structure** | [Insert rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#inserting-rows-and-columns) — [everything that names cells](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#references-follow-structural-edits) follows: formulas, charts, names, filters, conditional formats, print ranges | `sheet.insert_rows(2, 5)` |
 | | [Delete rows/columns](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#deleting-rows-and-columns) — the same, batchable | `sheet.delete_rows([3, 7, 20])` |
 | | [Copy cells/ranges](https://github.com/antnardo/odsslicer/blob/master/DOCS.md#copying-cells-and-ranges) — value + formula + style, overlap-safe | `sheet.copy("A1:B2", "D5")` |

@@ -46,6 +46,7 @@ sheet = table.sheet("Sheet1")
    - [Sorting a range](#sorting-a-range)
    - [Merged cells](#merged-cells)
    - [Autofilters](#autofilters)
+   - [Grouping and hiding rows and columns](#grouping-and-hiding-rows-and-columns)
 5. [Formulas](#5-formulas)
    - [Writing a formula](#writing-a-formula)
    - [Reading a formula back in ordinary syntax](#reading-a-formula-back-in-ordinary-syntax)
@@ -657,6 +658,7 @@ page.header = "Marks"                   # in the middle
 page.footer = HeaderFooter(left="{date}", center="{sheet}", right="{page} / {pages}")
 page.footer = None
 
+sheet.title_rows = "1:2"                # printed again on every page; title_columns = "A:A"
 sheet.print_ranges = "A1:F40"           # or several, each on pages of its own; None for everything
 sheet.row_style(20).page_break = True   # row 21 starts a page; column_style(...) the same
 ```
@@ -807,6 +809,33 @@ applies any. They last as long as the range does: assigning another one — to t
 below, say — drops them and shows every row again. A named database range at that very address gets
 the buttons itself. A sheet has one autofilter here; in a file with several, each on its named range,
 the first is read, and assigning one takes the buttons off the others.
+
+### Grouping and hiding rows and columns
+
+```python
+sheet.group_rows("3:8")                       # a click folds them away
+sheet.group_columns("B:D", collapsed=True)    # folded already
+sheet.group_rows("3:8", collapsed=True)       # a group that exists: folded, or shown
+sheet.row_groups                              # [OutlineGroup("3:8", level=1, collapsed=True)]
+sheet.ungroup_rows("3:8")                     # shown again if it was folded; groups in it stay
+
+sheet.row_style(4).visible = False            # row 5 alone, with no button to bring it back
+```
+
+Groups nest: one stands within another, around it or apart from it, and `ValueError` says which
+group a new one would cut through. A row inserted between the rows of a group joins it, as does
+one inserted right after its last — unless it is folded, where the new row would not show —
+and one inserted before its first does not; LibreOffice does the same.
+
+`visible` reads `False` for any hidden row: by hand, in a folded group, or by a filter.
+
+Rows and columns printed again on every page are held the same way:
+
+```python
+sheet.title_rows = "1:2"
+sheet.title_columns = "A:A"
+sheet.title_rows = None
+```
 
 ---
 
@@ -1673,7 +1702,7 @@ odsslicer's sweet spot is reading *and rewriting* documents whose formatting mus
   [References follow structural edits](#references-follow-structural-edits).
 - **Partial rich text** (one bold word inside a sentence, a link on part of a cell's text) is
   flattened on read and not writable.
-- **Not covered:** the criteria of an autofilter, row/column grouping, charts and embedded images — which structural edits keep
+- **Not covered:** the criteria of an autofilter, charts and embedded images — which structural edits keep
   where they belong, see above.
 - **Padding after the data is not loaded.** Empty rows repeated more than 1,000 times at the
   bottom of a sheet (LibreOffice and Excel declare its full 1,048,576-row height that way) and

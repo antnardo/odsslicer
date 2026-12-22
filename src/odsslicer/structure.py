@@ -29,6 +29,8 @@ from odsslicer.gridxml import (
     _empty_row,
     _give_back_cells,
     _insert_chain,
+    _place,
+    _remove_with_empty_groups,
     _repeat,
     _rescue_drawings,
     _row_cells,
@@ -98,7 +100,7 @@ class _StructureEdits:
         heir_row = row + 1 if row + 1 < len(sheet.rows) else row - 1
         if 0 <= heir_row < len(sheet.rows):
             self._rescue_row_drawings(row, heir_row)
-        remove(_row_element(sheet.rows[row]))
+        _remove_with_empty_groups(_row_element(sheet.rows[row]), sheet.table)
         del sheet.rows[row]
 
     def _rescue_row_drawings(self, row: int, heir_row: int) -> None:
@@ -166,25 +168,14 @@ class _StructureEdits:
         insertion point's position - 8 s for 20,000 rows inserted below
         20,000."""
         sheet = self._sheet
-        after: etree._Element | None = None
-        before: etree._Element | None = None
+        following: etree._Element | None
         if row < sheet.n_rows:
             self._unroller.row(row)
-            before = _row_element(sheet.rows[row])
+            following = _row_element(sheet.rows[row])
         else:
-            below = self._growth.rows_past_grid()
-            if below:
-                before = below[0]
-            elif sheet.n_rows:
-                after = _row_element(sheet.rows[-1])
-        if before is not None:
-            for row_tag in row_tags:
-                insert_before(before, row_tag)
-        elif after is not None:
-            _insert_chain(after, row_tags)
-        else:
-            for row_tag in row_tags:
-                sheet.table.append(row_tag)
+            following = next(iter(self._growth.rows_past_grid()), None)
+        previous = _row_element(sheet.rows[row - 1]) if row else None
+        _place(row_tags, previous, following, sheet.table)
 
     # columns
 

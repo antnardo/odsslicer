@@ -16,6 +16,7 @@ and the structural edits call it.
 """
 
 from collections.abc import Iterator
+from typing import cast
 
 from lxml import etree
 
@@ -26,11 +27,13 @@ from odsslicer.gridxml import (
     _FULL_WIDTHS,
     _ROW_LEVEL,
     _give_back,
+    _place,
+    _remove_with_empty_groups,
     _repeat,
     _set_repeat,
     _split_repetitions,
 )
-from odsslicer.xmltree import clone, descendants, insert_after, insert_before, new, qn, remove
+from odsslicer.xmltree import clone, insert_after, insert_before, new, qn
 
 __all__: list[str] = []
 
@@ -136,6 +139,21 @@ def _unrepeat_column_definition(table: etree._Element, col: int) -> etree._Eleme
     return _split_repetitions(col_tag, _COLUMNS_REPEATED, n)[col - start]
 
 
+def _split_column_definition(table: etree._Element, col: int) -> None:
+    """Have a definition start at logical column `col`, splitting the repeated
+    one straddling it if there is one: it keeps the columns before `col`, and a
+    copy after it takes the others."""
+    found = _definition_starting(table, col)
+    if found is None or found[1] == col:
+        return
+    tag, start = found
+    n = _repeat(tag, _COLUMNS_REPEATED)
+    rest = clone(tag)
+    _set_repeat(tag, _COLUMNS_REPEATED, col - start)
+    _set_repeat(rest, _COLUMNS_REPEATED, start + n - col)
+    insert_after(tag, rest)
+
+
 def _insert_column_definitions(table: etree._Element, col: int, count: int) -> None:
     """Insert `count` `<table:table-column>` definitions before logical
     column `col`, so existing columns keep their widths.
@@ -154,22 +172,16 @@ def _insert_column_definitions(table: etree._Element, col: int, count: int) -> N
     used to give back any definition past the data, and the formatted
     columns there lost their widths. No-op when the definitions don't
     reach `col` at all."""
-    found = _definition_starting(table, col)
-    if found is None:
+    if _column_definition_at(table, col) is None:
         return
-    tag, seen = found
-    if col > seen:  # split the repeated definition at `col`
-        n = _repeat(tag, _COLUMNS_REPEATED)
-        rest = clone(tag)
-        _set_repeat(tag, _COLUMNS_REPEATED, col - seen)
-        _set_repeat(rest, _COLUMNS_REPEATED, seen + n - col)
-        insert_after(tag, rest)
-        tag = rest
+    _split_column_definition(table, col)
+    previous = _column_definition_at(table, col - 1) if col else None
+    tag = cast(etree._Element, _column_definition_at(table, col))
     # `tag` now starts at `col`: it is the definition of the column being
     # pushed right, and the one to repeat
     new_tag = clone(tag)
     _set_repeat(new_tag, _COLUMNS_REPEATED, count)
-    insert_before(tag, new_tag)
+    _place([new_tag], previous, tag, table)
     definitions = list(_column_definitions(table))
     if sum(_repeat(t, _COLUMNS_REPEATED) for t in definitions) - count in _FULL_WIDTHS:
         after = next(k for k, t in enumerate(definitions) if t is new_tag) + 1
@@ -182,14 +194,4 @@ def _delete_column_definition(table: etree._Element, col: int) -> None:
     did raised (issue #13). A group of definitions left with none goes too."""
     if _column_definition_at(table, col) is None:
         return
-    definition = _unrepeat_column_definition(table, col)
-    group = definition.getparent()
-    remove(definition)
-    # a group of definitions - the print titles' - holds one at least
-    # descendants: a group holding only a group of definitions is not empty
-    if (
-        group is not None
-        and group is not table
-        and next(descendants(group, "table:table-column"), None) is None
-    ):
-        remove(group)
+    _remove_with_empty_groups(_unrepeat_column_definition(table, col), table)

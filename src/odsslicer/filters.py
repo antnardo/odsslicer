@@ -22,7 +22,7 @@ from lxml import etree
 
 from odsslicer.addresses import string_address
 from odsslicer.formulas import _Address, _quote_odf_sheet_name, _split_range
-from odsslicer.gridxml import _ROWS_REPEATED, _repeat, _sheet_rows
+from odsslicer.gridxml import _ROWS_REPEATED, _VISIBILITY, _repeat, _sheet_rows
 from odsslicer.xmltree import child, children, insert_before, new, qn, remove, unset
 
 if TYPE_CHECKING:
@@ -34,7 +34,6 @@ __all__: list[str] = []
 _NAME = qn("table:name")
 _TARGET = qn("table:target-range-address")
 _BUTTONS = qn("table:display-filter-buttons")
-_VISIBILITY = qn("table:visibility")
 
 # the name of a range LibreOffice makes itself, one per sheet: it shows it in
 # no list, and reads the sheet off the range

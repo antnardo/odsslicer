@@ -17,7 +17,8 @@ element (`table`):
 - `unrolling._Unroller` gives a position an element of its own, `merges._Merges`
   handles merged ranges, and `materialize_cell` - here - asks both;
 - `growth._Growth` grows the grid and edits what lies past it,
-  `structure._StructureEdits` inserts and deletes rows and columns;
+  `structure._StructureEdits` inserts and deletes rows and columns,
+  `outline._Outline` groups them;
 - `copying._RangeCopy` and `_RangeSort` move what cells hold,
   `pivots._PivotTables` writes a pivot table's definition,
   `filters._AutoFilter` a filter's buttons, `protection` the sheet's;
@@ -42,11 +43,13 @@ from odsslicer.cell import Cell
 from odsslicer.columns import _column_definition_at, _define_columns_to, _unrepeat_column_definition
 from odsslicer.constants import EMPTY_CELL
 from odsslicer.copying import _RangeCopy, _RangeSort
+from odsslicer.edits import COLUMNS, ROWS
 from odsslicer.filters import _AutoFilter
 from odsslicer.gridxml import _COLUMNS_REPEATED, _COVERED_CELL, _ROWS_REPEATED, _STYLE_NAME
 from odsslicer.growth import _Growth
 from odsslicer.loading import _GridLoader
 from odsslicer.merges import _Merges
+from odsslicer.outline import OutlineGroup, _Outline
 from odsslicer.pages import PageStyle, _print_ranges, _set_print_ranges
 from odsslicer.pivots import _PivotFields, _PivotTables
 from odsslicer.protection import _ALLOWED, SheetProtection, _protect, _read, _unprotect
@@ -407,6 +410,58 @@ class Sheet:
         """Take the sheet's protection off, whatever its password."""
         _unprotect(self.table)
 
+    @property
+    def row_groups(self) -> "list[OutlineGroup]":
+        """The rows grouped to be folded away together, an outer group before
+        those in it."""
+        return _Outline(self, ROWS).groups()
+
+    @property
+    def column_groups(self) -> "list[OutlineGroup]":
+        """The columns grouped to be folded away together - see `row_groups`."""
+        return _Outline(self, COLUMNS).groups()
+
+    def group_rows(self, address: str, *, collapsed: bool = False) -> None:
+        """Group rows, `"3:8"`, so that a click folds them away - folded
+        already if `collapsed`. Rows grouped already are folded or shown
+        instead. A group stands within another, around it or apart from it:
+        `ValueError` if this one would cut through one."""
+        _Outline(self, ROWS).group(address, collapsed=collapsed)
+
+    def group_columns(self, address: str, *, collapsed: bool = False) -> None:
+        """Group columns, `"B:D"` - see `group_rows`."""
+        _Outline(self, COLUMNS).group(address, collapsed=collapsed)
+
+    def ungroup_rows(self, address: str) -> None:
+        """Undo the group of exactly the rows `address`, showing them if it
+        was folded; the groups in it stay. `ValueError` if there is none."""
+        _Outline(self, ROWS).ungroup(address)
+
+    def ungroup_columns(self, address: str) -> None:
+        """Undo the group of exactly the columns `address` - see
+        `ungroup_rows`."""
+        _Outline(self, COLUMNS).ungroup(address)
+
+    @property
+    def title_rows(self) -> "str | None":
+        """The rows printed again at the top of every page, `"1:2"`, or
+        `None`. Writable."""
+        return _Outline(self, ROWS).titles()
+
+    @title_rows.setter
+    def title_rows(self, address: "str | None") -> None:
+        _Outline(self, ROWS).set_titles(address)
+
+    @property
+    def title_columns(self) -> "str | None":
+        """The columns printed again at the left of every page, `"A:B"`, or
+        `None`. Writable."""
+        return _Outline(self, COLUMNS).titles()
+
+    @title_columns.setter
+    def title_columns(self, address: "str | None") -> None:
+        _Outline(self, COLUMNS).set_titles(address)
+
     def grow_to(self, row: int, col: int) -> None:
         """Extend the sheet, if needed, so that (row, col) exists.
 
@@ -541,12 +596,18 @@ class Sheet:
             return None
         return RowStyle(sheet=self, row=row)
 
+    def _row_tag(self, row: int) -> etree._Element:
+        """The element logical row `row` stands in, others with it if repeated."""
+        return cast(etree._Element, self.rows[row][0].cell.getparent())
+
+    def _own_row_tag(self, row: int) -> etree._Element:
+        """The element of logical row `row` alone, unrolled if need be."""
+        _Unroller(self).row(row)
+        return self._row_tag(row)
+
     def _row_style_tag(self, row: int) -> "etree._Element | None":
         """The `<style:style>` logical row `row`'s `table:style-name` names now."""
-        row_tag = self.rows[row][0].cell.getparent()
-        return self.reader._catalog.find_style(row_tag.get(_STYLE_NAME), family="table-row")
-
-    # what may hold `<table:table-column>` elements, and what comes after them
+        return self.reader._catalog.find_style(self._row_tag(row).get(_STYLE_NAME), family="table-row")
 
     def column_style(self, col: int) -> "ColumnStyle | None":
         """The resolved, writable `ColumnStyle` for logical column `col`
@@ -559,6 +620,15 @@ class Sheet:
             return None
         return ColumnStyle(sheet=self, col=col)
 
+    def _column_tag(self, col: int) -> "etree._Element | None":
+        """The definition covering logical column `col`, `None` if none does."""
+        return _column_definition_at(self.table, col)
+
+    def _own_column_tag(self, col: int) -> etree._Element:
+        """The definition of logical column `col` alone, made if need be."""
+        _define_columns_to(self.table, col)
+        return _unrepeat_column_definition(self.table, col)
+
     def _column_style_tag(self, col: int) -> "etree._Element | None":
         """The `<style:style>` the `<table:table-column>` covering logical
         column `col` names now, `None` if none covers it."""
@@ -570,8 +640,7 @@ class Sheet:
         )
 
     def _ensure_row_style(self, row: int) -> etree._Element:
-        _Unroller(self).row(row)
-        row_tag = self.rows[row][0].cell.getparent()
+        row_tag = self._own_row_tag(row)
         tag = self.reader._catalog.fork_sheet_part_style(
             row_tag.get(_STYLE_NAME), "table-row", "ors", "style:table-row-properties"
         )
@@ -579,8 +648,7 @@ class Sheet:
         return tag
 
     def _ensure_column_style(self, col: int) -> etree._Element:
-        _define_columns_to(self.table, col)
-        col_tag = _unrepeat_column_definition(self.table, col)
+        col_tag = self._own_column_tag(col)
         tag = self.reader._catalog.fork_sheet_part_style(
             col_tag.get(_STYLE_NAME), "table-column", "ocos", "style:table-column-properties"
         )

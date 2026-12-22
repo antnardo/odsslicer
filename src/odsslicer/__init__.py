@@ -36,6 +36,7 @@ from odsslicer.libreoffice import (
     recalculate,
 )
 from odsslicer.numberformat import NumberFormat, NumberFormatSpec
+from odsslicer.outline import OutlineGroup
 from odsslicer.package import EncryptedDocumentError, MalformedDocumentError
 from odsslicer.pages import PageStyle
 from odsslicer.properties import DocumentProperties
@@ -62,6 +63,7 @@ __all__ = [
     "NumberFormat",
     "NumberFormatSpec",
     "ODSReader",
+    "OutlineGroup",
     "PageStyle",
     "RowStyle",
     "Sheet",

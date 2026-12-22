@@ -141,13 +141,11 @@ des features.
 
 - ~~Validation de données / listes déroulantes~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Filtres automatiques~~ — fait le 2026-12-22, sans les critères (voir la relecture, point 4).
-- **Défaut, présent en 1.0.2 : `row_style(r).visible` et `column_style(c).visible` ne masquent rien.**
-  Ils écrivent et lisent `table:visibility` dans les propriétés du style, alors que l'attribut est sur
-  `<table:table-row>` et `<table:table-column>` : LibreOffice affiche la ligne « masquée », et une
-  ligne masquée par lui (ou par un filtre) se lit `True`. Constaté par UNO le 2026-12-22, pas corrigé.
+- ~~`row_style(r).visible` et `column_style(c).visible` ne masquaient rien~~ — corrigé le 2026-12-22 avec
+  le regroupement.
 - ~~Volets figés~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - ~~Protection au niveau de la feuille entière~~ — fait le 2026-12-22 (voir la relecture, point 4).
-- Regroupement de lignes/colonnes (plan, `table:table-row-group`).
+- ~~Regroupement de lignes/colonnes~~ — fait le 2026-12-22 (voir la relecture, point 4).
 - Texte enrichi partiel dans une cellule (un mot en gras au milieu d'une phrase) — `Cell.text`
   aplatit tout aujourd'hui ; écrire ce genre de mise en forme mixte serait un chantier à part.
 
@@ -242,9 +240,18 @@ gros des quatre : conception d'API avant code.
   (`table:visibility="filter"`). Reste ouvert, si le besoin vient : écrire des critères
   (`sheet.autofilter` deviendrait un enregistrement, ou une méthode `filter_rows`), ce qui oblige à
   masquer les lignes soi-même, donc à comparer les valeurs comme LibreOffice.
-- **Regroupement de lignes/colonnes** : `table:table-row-group` imbrique les lignes ; le
-  chargement les trouve déjà (recherche récursive), mais insertion, suppression et bornes de
-  groupe demandent du soin.
+- **Regroupement de lignes/colonnes — fait** (2026-12-22, `outline.py`) : `sheet.group_rows("3:8",
+  collapsed=...)`, `ungroup_rows`, `row_groups` (liste de `OutlineGroup`, enregistrement figé), les mêmes
+  pour les colonnes, et `sheet.title_rows` / `title_columns` (lignes répétées à l'impression), qui
+  sont le même genre d'élément. Règles d'insertion relevées dans LibreOffice, mises sous test. Choix :
+  - des méthodes sur une adresse, comme `merge`, plutôt qu'une propriété de `row_style` donnant un
+    niveau (la voie d'Excel et d'openpyxl) : ODF imbrique, il ne numérote pas ;
+  - grouper un groupe qui existe le plie ou le déplie, là où LibreOffice en imbriquerait un second ;
+  - dégrouper veut l'adresse exacte, et réaffiche les lignes d'un groupe plié (LibreOffice les laisse
+    masquées, sans bouton) ;
+  - un chevauchement lève `ValueError` (LibreOffice l'ignore en silence) ;
+  - `visible` se lit et s'écrit désormais sur la ligne ou la colonne, pas dans son style. Sans
+    compatibilité avec l'ancienne écriture, que rien n'a jamais affichée.
 - **Volets figés — fait** (2026-12-22, `views.py`) : `sheet.freeze_panes`, l'adresse de la première
   cellule qui défile, ou `None`. Vérifié par UNO (`hasFrozenPanes`, `getSplitRow`), y compris sur un
   document sans `settings.xml`, qui en reçoit un et sa ligne de manifeste. Choix à savoir :
