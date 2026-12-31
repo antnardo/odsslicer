@@ -44,6 +44,7 @@ hand translation gets it wrong:
 import copy
 import re
 from collections.abc import Iterator
+from itertools import islice
 from typing import cast
 
 from lxml import etree
@@ -104,6 +105,8 @@ NAMESPACES = {
     "loext": "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0",
 }
 _PREFIXES = {uri: prefix for prefix, uri in NAMESPACES.items()}
+# past this many elements a subtree is taken out in pieces, see `_remove_large`
+_LARGE = 200
 # qn() runs once per attribute read on the hot path - every cell of a sheet
 # being loaded - so a name is split and looked up once, then cached
 _QUALIFIED: dict[str, str] = {}
@@ -338,8 +341,60 @@ def remove(element: etree._Element) -> etree._Element:
         return element
     _say_before(element, element.tail)
     element.tail = None
-    parent.remove(element)
+    if _is_large(element) and None not in element.nsmap:
+        _remove_large(parent, element)
+    else:
+        parent.remove(element)
     return element
+
+
+def _is_large(element: etree._Element) -> bool:
+    """Whether `element` and what it holds are more than `_LARGE` elements,
+    counting no further than that."""
+    return next(islice(element.iter(), _LARGE, None), None) is not None
+
+
+def _remove_large(parent: etree._Element, element: etree._Element) -> None:
+    """`parent.remove(element)` in time proportional to what `element` holds.
+
+    lxml's own takes the square of it. Each node taken out has to point to a
+    namespace declaration of its new surroundings; `_fixCNs` means to
+    remember the ones it found, but up to lxml 6.2 it files them under the
+    new declaration instead of the old one, so that no node finds its own,
+    each adds an entry, and each reads all the entries before it: 218 s to
+    delete a sheet of 42 000 rows. lxml fixed it in December 2026 (commit
+    fcc5af27b, after 6.2.1): once the oldest lxml supported has that, this
+    function can go.
+
+    The list is started afresh for each call, so small moves cost nothing:
+    the children of every large element wait in a holder of their own while
+    `element`, emptied, is taken out, then come back. They are moved, never
+    copied: a `Sheet` or a `Cell` obtained before still points to them.
+
+    `element` is given the declarations in force where it stood, or each
+    child coming back would carry its own. Putting it back in the document
+    drops them, in linear time: lxml does remember a declaration the moved
+    element holds itself. It cannot be made to keep an unprefixed one here,
+    which is why `remove` leaves a document with a default namespace to
+    lxml: of 256 real files, none declares one in `content.xml`."""
+    nsmap = cast("dict[str, str]", element.nsmap)
+    large = [element]
+    for container in large:  # grows as it goes: every large element, parents first
+        large.extend(inner for inner in container if _is_large(inner))
+    holders = [etree.Element("holder", nsmap=cast("dict[str, str]", container.nsmap)) for container in large]
+    for container, holder in zip(reversed(large), reversed(holders), strict=True):
+        _move_children(container, holder)
+    parent.remove(element)
+    etree.cleanup_namespaces(element, top_nsmap=nsmap, keep_ns_prefixes=list(nsmap))
+    for container, holder in zip(large, holders, strict=True):
+        _move_children(holder, container)
+
+
+def _move_children(source: etree._Element, target: etree._Element) -> None:
+    """Move the children of `source`, their tails along, to the end of
+    `target`; the text before the first one stays."""
+    for inner in list(source):
+        target.append(inner)
 
 
 def clone(element: etree._Element) -> etree._Element:

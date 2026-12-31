@@ -7,6 +7,14 @@ version (until 1.0, the API could change between minor versions).
 
 ## [Unreleased]
 
+### Fixed
+
+- `delete_sheet` and `move_sheet` take a time proportional to the size of the sheet, where they took
+  the square of it: 0.1 s instead of 4 s for 8,000 rows of 7 cells, and the file written is the same.
+  The cause is in lxml, up to 6.2 at least, whose cache of namespaces misses every time when a large
+  element is taken out of its document; emptying a sheet with `delete_rows` before deleting it is no
+  longer worth it.
+
 ## [1.1.0] — 2026-12-22
 
 ### Added

@@ -7,6 +7,7 @@ compare the results in canonical form (C14N): the layer behaves as the bs4
 code it replaced at 1.0, prefixes aside."""
 
 import re
+import time
 import zipfile
 from pathlib import Path
 
@@ -708,6 +709,74 @@ class TestRemove:
         span = side.layer.remove(side.kids(side.kids(root)[0])[0])
         assert side.plain(span) == "<text:span>:</text:span>"
         assert side.layer.text(side.kids(root)[0]) == "Total 42 €"
+
+
+def table_of(rows, *, root="", table="", grouped=False):
+    """A document holding a table of `rows` rows, in a row group if
+    `grouped`, between a first table and some text; the table is `[1]`."""
+    row = (
+        '<table:table-row xmlns:own="urn:own" own:kept="1">said<table:table-cell office:value="1">'
+        "<text:p>a<text:s/>b</text:p></table:table-cell><!--c--></table:table-row>\n"
+    )
+    body = row * rows
+    if grouped:
+        body = f"<table:table-row-group>{body}</table:table-row-group>{row}"
+    table = f"<table:table {table}>first{body}</table:table>"
+    return etree.fromstring(f"<root {DECLARATIONS} {root}><table:table/>{table}after</root>")
+
+
+def removed_by_lxml(root):
+    """What `remove` does to the table of `table_of`, by lxml's own means."""
+    table = root[1]
+    root[0].tail, table.tail = table.tail, None
+    root.remove(table)
+    return table
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+class TestRemoveLarge:
+    """A subtree past `_LARGE` elements, taken out in pieces: nothing but
+    the time it takes may tell."""
+
+    @pytest.mark.parametrize(
+        "declared", [{}, {"root": 'xmlns="urn:default"'}, {"table": 'xmlns:left="urn:left"'}]
+    )
+    def test_put_back_it_is_written_as_lxml_would(self, grouped, declared):
+        written = []
+        for take_out in (removed_by_lxml, lambda root: remove(root[1])):
+            root = table_of(300, grouped=grouped, **declared)
+            table = take_out(root)
+            without = etree.tostring(root)
+            insert_after(root[0], table)
+            written.append((without, etree.tostring(root)))
+        assert written[0] == written[1]
+
+    def test_what_was_held_of_it_is_still_in_it(self, grouped):
+        root = table_of(300, grouped=grouped)
+        said, held = text(root[1]), list(root[1].iter())
+        table = remove(root[1])
+        assert table is held[0] and table.getparent() is None and table.tail is None
+        assert all(now is then for now, then in zip(table.iter(), held, strict=True))
+        assert text(table) == said
+
+    def test_its_rows_do_not_each_declare_the_namespaces(self, grouped):
+        table = remove(table_of(300, grouped=grouped)[1])
+        assert etree.tostring(table).count(b"xmlns:office=") == 1
+
+    def test_its_time_is_proportional_to_its_size(self, grouped):
+        """16 times the rows: about 16 times the time, where lxml up to 6.2
+        takes over 200 times. Halfway between, on a scale of ratios."""
+
+        def seconds(rows):
+            taken = []
+            for _ in range(3):
+                table = table_of(rows, grouped=grouped)[1]
+                start = time.process_time()
+                remove(table)
+                taken.append(time.process_time() - start)
+            return min(taken)
+
+        assert seconds(8000) < 60 * seconds(500)
 
 
 class TestClone:
